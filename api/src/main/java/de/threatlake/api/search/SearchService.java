@@ -6,6 +6,7 @@ import de.threatlake.api.ioc.IocDtos.Ioc;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.query_dsl.Operator;
 import org.opensearch.client.opensearch._types.query_dsl.Query;
@@ -20,6 +21,8 @@ public class SearchService {
 
     public record CveHit(String cveId, OffsetDateTime published, Double cvssScore, String severity, Boolean kev,
                          Double epss, List<String> vendors, String description, double score) { }
+
+    private static final Pattern CVE_ID = Pattern.compile("(?i)CVE-\\d{4}-\\d{4,}");
 
     private final OpenSearchClient client;
 
@@ -54,9 +57,18 @@ public class SearchService {
         try {
             SearchResponse<Map> res = client.search(s -> s.index("cves").size(size)
                 .query(q -> q.bool(b -> {
-                    b.must(m -> m.multiMatch(mm -> mm.query(safe)
-                        .fields("cve_id^5", "description", "vendors.text^2", "products.text^2")
-                        .type(TextQueryType.BestFields).operator(Operator.Or).fuzziness("AUTO")));
+                    if (CVE_ID.matcher(safe).matches()) {
+                        // Direkte Suche nach einer Kennung: die ID steht selten in der Beschreibung
+                        b.must(m -> m.term(t -> t.field("cve_id").value(v -> v.stringValue(safe.toUpperCase()))));
+                    } else {
+                        // cross_fields: die Wörter dürfen sich auf Beschreibung, Hersteller und Produkt verteilen,
+                        // drei Viertel davon müssen vorkommen. best_fields mit Fuzziness ließ ein einzelnes Wort
+                        // in einem kurzen Produktnamen ("remote_phy") alle Treffer gleich hoch bewerten.
+                        b.must(m -> m.multiMatch(mm -> mm.query(safe)
+                            .fields("description", "vendors.text^2", "products.text^2")
+                            .type(TextQueryType.CrossFields).operator(Operator.Or).minimumShouldMatch("75%")));
+                        b.should(sh -> sh.matchPhrase(mp -> mp.field("description").query(safe).slop(3).boost(2f)));
+                    }
                     if (kevOnly) {
                         b.filter(f -> f.term(t -> t.field("kev").value(v -> v.booleanValue(true))));
                     }

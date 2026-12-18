@@ -31,6 +31,8 @@ class RateLimiter:
 def _retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
+        if code == 403 and "abuse.ch" in str(exc.request.url.host):
+            return False  # abuse.ch meldet mit 403 einen ungültigen Key; Wiederholen hilft nicht
         return code in (403, 429) or code >= 500  # die NVD drosselt teils mit 403
     return isinstance(exc, httpx.TransportError)
 

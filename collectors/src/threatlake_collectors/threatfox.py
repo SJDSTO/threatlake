@@ -1,12 +1,24 @@
 from collections.abc import Iterator
 from datetime import datetime
 
+import httpx
 from pydantic import BaseModel, Field, field_validator
 
 from .base import Collector
 from .http import make_client, post_json
 
 THREATFOX_URL = "https://threatfox-api.abuse.ch/api/v1/"
+
+
+def _auth_error(response: httpx.Response) -> str:
+    try:
+        status = response.json().get("query_status", "")
+    except ValueError:
+        status = ""
+    return (
+        f"abuse.ch lehnt den Auth-Key ab (HTTP {response.status_code} {status}). "
+        "Prüfe ABUSECH_AUTH_KEY in .env: den Key unter https://auth.abuse.ch/ kopieren, nicht die Account-ID."
+    )
 
 
 class IocRecord(BaseModel):
@@ -48,7 +60,12 @@ class ThreatFoxCollector(Collector):
         if not self.settings.abusech_auth_key:
             raise RuntimeError("ABUSECH_AUTH_KEY fehlt (kostenlos auf https://auth.abuse.ch/)")
         with make_client({"Auth-Key": self.settings.abusech_auth_key}) as client:
-            data = post_json(client, THREATFOX_URL, json={"query": "get_iocs", "days": self.days})
+            try:
+                data = post_json(client, THREATFOX_URL, json={"query": "get_iocs", "days": self.days})
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in (401, 403):
+                    raise RuntimeError(_auth_error(e.response)) from None
+                raise
         status = data.get("query_status")
         if status == "no_result":
             return
