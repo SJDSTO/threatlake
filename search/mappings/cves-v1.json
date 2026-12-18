@@ -1,0 +1,18 @@
+{
+  "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "cve_id":        { "type": "keyword" },
+      "published":     { "type": "date" },
+      "last_modified": { "type": "date" },
+      "description":   { "type": "text", "analyzer": "english" },
+      "cvss_score":    { "type": "float" },
+      "cvss_severity": { "type": "keyword" },
+      "epss":          { "type": "float" },
+      "kev":           { "type": "boolean" },
+      "vendors":       { "type": "keyword", "fields": { "text": { "type": "text" } } },
+      "products":      { "type": "keyword", "fields": { "text": { "type": "text" } } }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{ "query": { "wildcard": { "value": { "value": "*paypal*", "case_insensitive": true } } } }

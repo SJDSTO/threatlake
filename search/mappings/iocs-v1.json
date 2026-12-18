@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "normalizer": { "lowercase": { "type": "custom", "filter": ["lowercase"] } }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "source":         { "type": "keyword" },
+      "source_id":      { "type": "long" },
+      "type":           { "type": "keyword" },
+      "value":          { "type": "keyword", "normalizer": "lowercase", "fields": { "text": { "type": "text" } } },
+      "threat_type":    { "type": "keyword" },
+      "malware_family": { "type": "keyword", "fields": { "text": { "type": "text" } } },
+      "confidence":     { "type": "short" },
+      "first_seen":     { "type": "date" },
+      "last_seen":      { "type": "date" },
+      "tags":           { "type": "keyword" }
+    }
+  }
+}

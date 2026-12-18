@@ -1,0 +1,164 @@
+# ThreatLake lokal: PostgreSQL, Iceberg-Lake (SeaweedFS + Lakekeeper + Trino), OpenSearch und API.
+# Start:  make up      (liest ../../.env, siehe .env.example)
+name: threatlake
+
+x-lakekeeper-env: &lakekeeper-env
+  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+  LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?LAKEKEEPER_ENCRYPTION_KEY fehlt in .env}
+
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-17}
+    environment:
+      POSTGRES_USER: threatlake
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}
+      POSTGRES_DB: threatlake
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threatlake -d threatlake"]
+      interval: 5s
+      retries: 20
+
+  # Schema-Migrationen; dieselben Dateien nutzt die API (eine Wahrheit für das Schema)
+  flyway:
+    image: flyway/flyway:${FLYWAY_VERSION:-11}
+    command: -url=jdbc:postgresql://postgres:5432/threatlake -user=threatlake -password=${POSTGRES_PASSWORD} -connectRetries=10 migrate
+    volumes:
+      - ../../api/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # S3-kompatibler Objektspeicher für die Iceberg-Dateien
+  seaweedfs:
+    image: chrislusf/seaweedfs:${SEAWEEDFS_VERSION:?SEAWEEDFS_VERSION fehlt in .env}
+    entrypoint: ["/bin/sh", "/threatlake/entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-threatlake}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt in .env}
+    ports: ["127.0.0.1:8333:8333"]
+    volumes:
+      - seaweed:/data
+      - ./seaweedfs/entrypoint.sh:/threatlake/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 5s
+      retries: 30
+
+  lakekeeper-migrate:
+    image: ${LAKEKEEPER_IMAGE:-quay.io/lakekeeper/catalog}:${LAKEKEEPER_VERSION:?LAKEKEEPER_VERSION fehlt in .env}
+    command: ["migrate"]
+    environment: *lakekeeper-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Iceberg-REST-Katalog
+  lakekeeper:
+    image: ${LAKEKEEPER_IMAGE:-quay.io/lakekeeper/catalog}:${LAKEKEEPER_VERSION}
+    command: ["serve"]
+    environment: *lakekeeper-env
+    ports: ["127.0.0.1:8181:8181"]
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      retries: 30
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+
+  # SQL-Engine über dem Lake; Port 8088, damit 8080 für die API frei bleibt
+  trino:
+    image: trinodb/trino:${TRINO_VERSION:?TRINO_VERSION fehlt in .env}
+    ports: ["127.0.0.1:8088:8080"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-threatlake}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ./trino/catalog:/etc/trino/catalog:ro
+      - ./trino/etc/jvm.config:/etc/trino/jvm.config:ro
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      retries: 60
+    depends_on:
+      lakekeeper:
+        condition: service_healthy
+
+  # Volltextsuche (abgeleiteter Index, jederzeit neu aufbaubar)
+  opensearch:
+    image: opensearchproject/opensearch:${OPENSEARCH_VERSION:?OPENSEARCH_VERSION fehlt in .env}
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:?OPENSEARCH_PASSWORD fehlt in .env}
+    ports: ["127.0.0.1:9200:9200"]
+    volumes:
+      - osdata:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' -u \"admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD}\" https://localhost:9200/_cluster/health | grep -q 200"]
+      interval: 10s
+      retries: 30
+
+  # REST-API (Java, Spring Boot)
+  api:
+    build: ../../api
+    image: threatlake-api:local
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/threatlake
+      DB_USER: threatlake
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_OWNER_USER: threatlake
+      DB_OWNER_PASSWORD: ${POSTGRES_PASSWORD}
+      TRINO_URL: jdbc:trino://trino:8080/lake
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY fehlt in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      retries: 30
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+      trino:
+        condition: service_started
+      opensearch:
+        condition: service_started
+
+  # Collector als Container (Alternative zu "uv run threatlake …" auf dem Rechner):
+  #   docker compose run --rm collectors run all
+  collectors:
+    profiles: [jobs]
+    build:
+      context: ../..
+      dockerfile: collectors/Dockerfile
+    image: threatlake-collectors:local
+    environment:
+      DATABASE_URL: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/threatlake
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      ABUSECH_AUTH_KEY: ${ABUSECH_AUTH_KEY:-}
+      LAKE_ENABLED: "true"
+      LAKE_CATALOG_URL: http://lakekeeper:8181/catalog
+      LAKE_MANAGEMENT_URL: http://lakekeeper:8181/management
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-threatlake}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      TRINO_URL: http://trino:8080
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD}
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  seaweed:
+  osdata:

@@ -1,0 +1,58 @@
+-- Bereinigte CVEs: je CVE der neueste Stand aus Bronze.
+-- Inkrementell: verarbeitet nur Bronze-Zeilen, die neuer sind als der letzte übernommene Lauf.
+CREATE TABLE IF NOT EXISTS lake.silver.cve (
+    cve_id        varchar,
+    published     timestamp(6) with time zone,
+    last_modified timestamp(6) with time zone,
+    vuln_status   varchar,
+    cvss_score    double,
+    cvss_severity varchar,
+    cvss_vector   varchar,
+    description   varchar,
+    ingested_at   timestamp(6) with time zone
+) WITH (partitioning = ARRAY['year(published)']);
+
+MERGE INTO lake.silver.cve AS t
+USING (
+    SELECT cve_id, published, last_modified, vuln_status, cvss_score, cvss_severity, cvss_vector,
+           description, ingested_at
+    FROM (
+        SELECT
+            json_extract_scalar(payload, '$.id') AS cve_id,
+            from_iso8601_timestamp(json_extract_scalar(payload, '$.published') || 'Z') AS published,
+            from_iso8601_timestamp(json_extract_scalar(payload, '$.lastModified') || 'Z') AS last_modified,
+            json_extract_scalar(payload, '$.vulnStatus') AS vuln_status,
+            CAST(coalesce(
+                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.baseScore'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.baseScore'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.baseScore')) AS double) AS cvss_score,
+            coalesce(
+                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.baseSeverity'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.baseSeverity'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.baseSeverity')) AS cvss_severity,
+            coalesce(
+                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.vectorString'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.vectorString'),
+                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.vectorString')) AS cvss_vector,
+            element_at(filter(
+                CAST(json_extract(payload, '$.descriptions') AS array(row(lang varchar, value varchar))),
+                d -> d.lang = 'en'), 1).value AS description,
+            ingested_at,
+            row_number() OVER (PARTITION BY json_extract_scalar(payload, '$.id')
+                               ORDER BY ingested_at DESC) AS rn
+        FROM lake.bronze.raw_records
+        WHERE source = 'nvd'
+          AND ingested_at > (SELECT coalesce(max(ingested_at), TIMESTAMP '1970-01-01 00:00:00 UTC')
+                             FROM lake.silver.cve)
+    )
+    WHERE rn = 1
+) AS s
+ON t.cve_id = s.cve_id
+WHEN MATCHED AND s.last_modified > t.last_modified THEN UPDATE SET
+    last_modified = s.last_modified, vuln_status = s.vuln_status, cvss_score = s.cvss_score,
+    cvss_severity = s.cvss_severity, cvss_vector = s.cvss_vector, description = s.description,
+    ingested_at = s.ingested_at
+WHEN NOT MATCHED THEN INSERT
+    (cve_id, published, last_modified, vuln_status, cvss_score, cvss_severity, cvss_vector, description, ingested_at)
+    VALUES (s.cve_id, s.published, s.last_modified, s.vuln_status, s.cvss_score, s.cvss_severity,
+            s.cvss_vector, s.description, s.ingested_at);
