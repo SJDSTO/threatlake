@@ -1,0 +1,5 @@
+{
+  "size": 0,
+  "query": { "range": { "first_seen": { "gte": "now-7d" } } },
+  "aggs": { "familien": { "terms": { "field": "malware_family", "size": 10 } } }
+}

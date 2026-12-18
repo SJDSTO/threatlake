@@ -1,0 +1,372 @@
+{
+ "resultsPerPage": 7,
+ "startIndex": 0,
+ "totalResults": 7,
+ "format": "NVD_CVE",
+ "version": "2.0",
+ "timestamp": "2026-12-18T10:00:00.000",
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2024-3400",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2024-04-12T08:15:06.230",
+    "lastModified": "2024-11-29T15:24:52.637",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "A command injection vulnerability in the GlobalProtect feature of Palo Alto Networks PAN-OS software allows an unauthenticated attacker to execute arbitrary code with root privileges on the firewall."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "baseScore": 10.0,
+        "baseSeverity": "CRITICAL"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:paloaltonetworks:pan-os:10.2.0:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2021-44228",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2021-12-10T10:15:09.143",
+    "lastModified": "2025-02-04T15:15:13.370",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Apache Log4j2 JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "baseScore": 10.0,
+        "baseSeverity": "CRITICAL"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2023-4966",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2023-10-10T14:15:10.433",
+    "lastModified": "2024-11-21T08:36:20.207",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Sensitive information disclosure in NetScaler ADC and NetScaler Gateway when configured as a Gateway or AAA virtual server (Citrix Bleed)."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "baseScore": 7.5,
+        "baseSeverity": "HIGH"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:citrix:netscaler_application_delivery_controller:13.1:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-21412",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2024-02-13T18:15:58.447",
+    "lastModified": "2024-12-05T17:52:44.590",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Internet Shortcut Files Security Feature Bypass Vulnerability in Microsoft Windows."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N",
+        "baseScore": 8.1,
+        "baseSeverity": "HIGH"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-21413",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2024-02-13T18:15:58.640",
+    "lastModified": "2024-12-05T17:53:10.010",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Microsoft Outlook Remote Code Execution Vulnerability (MonikerLink)."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "baseScore": 9.8,
+        "baseSeverity": "CRITICAL"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:microsoft:office:2019:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-0001",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2024-02-14T09:00:00.000",
+    "lastModified": "2024-02-20T09:00:00.000",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "A low severity issue in Acme Widget allows local users to read a version string."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:L/AC:H/PR:H/UI:N/S:U/C:L/I:N/A:N",
+        "baseScore": 2.3,
+        "baseSeverity": "LOW"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      }
+     ]
+    },
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:acme:widget:1.0:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-0002",
+    "sourceIdentifier": "psirt@example.com",
+    "published": "2024-03-01T09:00:00.000",
+    "lastModified": "2024-03-01T09:00:00.000",
+    "vulnStatus": "Received",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Received but not yet analyzed."
+     },
+     {
+      "lang": "es",
+      "value": "Descripci\u00f3n"
+     }
+    ],
+    "metrics": {},
+    "weaknesses": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": []
+       }
+      ]
+     }
+    ],
+    "references": []
+   }
+  }
+ ]
+}

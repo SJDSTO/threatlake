@@ -1,0 +1,1 @@
+{ "query": { "match": { "malware_family.text": { "query": "lokbit", "fuzziness": "AUTO" } } } }

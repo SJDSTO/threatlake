@@ -1,0 +1,64 @@
+{
+ "query_status": "ok",
+ "data": [
+  {
+   "id": "1600001",
+   "ioc": "203.0.113.45:443",
+   "threat_type": "botnet_cc",
+   "threat_type_desc": "Indicator that identifies a botnet command&control server (C&C)",
+   "ioc_type": "ip:port",
+   "ioc_type_desc": "ip:port combination",
+   "malware": "win.cobalt_strike",
+   "malware_printable": "Cobalt Strike",
+   "malware_alias": "Agentemis,BEACON,CobaltStrike",
+   "malware_malpedia": "https://malpedia.caad.fkie.fraunhofer.de/details/win.cobalt_strike",
+   "confidence_level": 100,
+   "first_seen": "2026-12-17 08:15:02 UTC",
+   "last_seen": null,
+   "reference": null,
+   "reporter": "abuse_ch",
+   "tags": [
+    "c2",
+    "CobaltStrike"
+   ]
+  },
+  {
+   "id": "1600002",
+   "ioc": "login-paypal-secure.example",
+   "threat_type": "payload_delivery",
+   "threat_type_desc": "",
+   "ioc_type": "domain",
+   "ioc_type_desc": "Domain name",
+   "malware": "win.lockbit",
+   "malware_printable": "LockBit",
+   "malware_alias": null,
+   "malware_malpedia": "",
+   "confidence_level": 75,
+   "first_seen": "2026-12-17 10:00:00 UTC",
+   "last_seen": "2026-12-18 09:00:00 UTC",
+   "reference": "https://example.org/report",
+   "reporter": "someone",
+   "tags": null
+  },
+  {
+   "id": "1600003",
+   "ioc": "5d41402abc4b2a76b9719d911017c592",
+   "threat_type": "payload",
+   "threat_type_desc": "",
+   "ioc_type": "md5_hash",
+   "ioc_type_desc": "",
+   "malware": "win.agent_tesla",
+   "malware_printable": "Agent Tesla",
+   "malware_alias": null,
+   "malware_malpedia": "",
+   "confidence_level": 50,
+   "first_seen": "2026-12-18 01:02:03 UTC",
+   "last_seen": null,
+   "reference": null,
+   "reporter": "someone",
+   "tags": [
+    "AgentTesla"
+   ]
+  }
+ ]
+}
