@@ -1,0 +1,212 @@
+# Prüft jeden Pull Request und jeden Push auf main.
+# Alle Prüfungen liegen in EINEM Workflow. Pfadfilter überspringen Jobs, die nichts angeht;
+# der letzte Job "ci-ok" ist der einzige Pflicht-Check für die Branch-Regel. So bleibt kein
+# PR hängen, weil ein Pflicht-Check wegen eines Pfadfilters gar nicht gestartet ist.
+#
+# Aktionen von Drittanbietern sind auf einen Commit-SHA gepinnt (Tags lassen sich verschieben).
+# Dependabot hält die SHAs aktuell.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      collectors: ${{ steps.f.outputs.collectors }}
+      api: ${{ steps.f.outputs.api }}
+      helm: ${{ steps.f.outputs.helm }}
+      infra: ${{ steps.f.outputs.infra }}
+      compose: ${{ steps.f.outputs.compose }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: f
+        with:
+          filters: |
+            collectors:
+              - 'collectors/**'
+              - 'lake/**'
+              - 'search/**'
+            api:
+              - 'api/**'
+            helm:
+              - 'deploy/helm/**'
+              - 'collectors/**'
+              - 'api/**'
+              - 'lake/**'
+              - 'search/**'
+              - '.github/workflows/ci.yml'
+            infra:
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+            compose:
+              - 'deploy/compose/**'
+              - '.env.example'
+
+  # Secret-Scan und Ruff laufen immer: sie sind schnell und betreffen das ganze Repo.
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  collectors:
+    needs: changes
+    if: needs.changes.outputs.collectors == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: collectors
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+      - run: uv run ruff check . && uv run ruff format --check .
+      - name: pytest (inkl. Testcontainers mit PostgreSQL)
+        run: uv run pytest --cov=threatlake_collectors --cov-report=term
+
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: mvn verify (inkl. Testcontainers und JaCoCo)
+        run: ./mvnw -B verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: jacoco-report
+          path: api/target/site/jacoco/
+
+  compose:
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compose-Datei prüfen
+        run: |
+          cp .env.example .env
+          sed -i 's/^\(POSTGRES_PASSWORD\|OPENSEARCH_PASSWORD\|LAKEKEEPER_ENCRYPTION_KEY\|S3_SECRET_KEY\|ADMIN_API_KEY\)=$/\1=ci-dummy/' .env
+          docker compose -f deploy/compose/docker-compose.yml --env-file .env --profile jobs config -q
+
+  # Helm-Chart: Lint, Schema-Prüfung der erzeugten Manifeste und ein echter Testlauf auf k3d
+  helm:
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: helm lint
+        run: |
+          helm lint deploy/helm/threatlake
+          helm lint deploy/helm/threatlake -f deploy/helm/threatlake/values-local.yaml
+      - name: Manifeste gegen die Kubernetes-Schemas prüfen (kubeconform)
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0
+          helm template threatlake deploy/helm/threatlake -f deploy/helm/threatlake/values-local.yaml \
+            | "$(go env GOPATH)/bin/kubeconform" -strict -summary -ignore-missing-schemas
+      - name: k3d installieren und Kernel für OpenSearch vorbereiten
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          curl -fsSL https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | TAG=v5.9.0 bash
+      - name: Lokalen Ablauf durchspielen (wie auf dem Mac)
+        env:
+          # Der Runner hat weniger Speicher als ein Entwickler-Mac: kleinere Heaps
+          HELM_EXTRA_ARGS: -f deploy/helm/threatlake/values-ci.yaml
+        run: |
+          make k3d-up
+          make k3d-images
+          make helm-install
+      - name: Smoke-Test über den Ingress
+        run: scripts/smoke-test.sh http://localhost:8080
+      - name: Lake-Einrichtung und einen Collector-Lauf prüfen
+        run: |
+          kubectl -n threatlake wait --for=condition=complete job -l app.kubernetes.io/name=lake-init --timeout=300s
+          kubectl -n threatlake create job --from=cronjob/threatlake-collector-index index-test
+          kubectl -n threatlake wait --for=condition=complete job/index-test --timeout=300s
+          kubectl -n threatlake logs job/index-test
+      - name: Datenbank darf von außen nicht erreichbar sein (NetworkPolicy)
+        run: |
+          if kubectl -n threatlake run probe --rm -i --restart=Never --image=busybox:1.37 -- \
+               nc -zv -w 3 threatlake-postgres 5432; then
+            echo "PostgreSQL war für einen fremden Pod erreichbar." && exit 1
+          fi
+      - name: Diagnose bei Fehlern
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n threatlake get events --sort-by=.lastTimestamp | tail -50 || true
+          for p in $(kubectl -n threatlake get pods -o name); do
+            echo "=== $p"; kubectl -n threatlake logs "$p" --all-containers --tail=60 || true
+          done
+
+  # Terraform und Ansible: nur statische Prüfungen, es wird nichts angelegt
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - run: terraform -chdir=infra/terraform fmt -check -recursive
+      - run: terraform -chdir=infra/terraform init -backend=false
+      - run: terraform -chdir=infra/terraform validate
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: ansible-lint und Syntax-Check
+        working-directory: infra/ansible
+        run: |
+          pip install ansible-core ansible-lint
+          ansible-galaxy collection install -r requirements.yml
+          ansible-lint
+          ansible-playbook -i inventory.example.ini site.yml --syntax-check
+
+  ci-ok:
+    if: always()
+    needs: [lint, collectors, api, compose, helm, infra]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnis prüfen
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "Mindestens ein Job ist fehlgeschlagen." && exit 1
+          fi
+          echo "Alle nötigen Prüfungen sind grün."

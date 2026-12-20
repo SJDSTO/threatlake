@@ -1,0 +1,77 @@
+- name: Ordner für Chart und Images anlegen
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ deploy_chart_dir }}"
+    - "{{ deploy_image_dir }}"
+
+# --- Images: entweder vom Mac hochladen (local) oder aus GHCR ziehen lassen (registry) ---------
+- name: Selbst gebaute Images hochladen
+  when: deploy_image_source == 'local'
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/images/{{ item }}.tar"
+    dest: "{{ deploy_image_dir }}/{{ item }}.tar"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: [threatlake-api, threatlake-collectors]
+  register: deploy_uploaded_images
+
+- name: Hochgeladene Images in k3s importieren
+  ansible.builtin.command: k3s ctr images import {{ item.dest }}
+  loop: "{{ deploy_uploaded_images.results | default([]) | selectattr('changed') | list }}"
+  loop_control:
+    label: "{{ item.dest | default('') }}"
+  changed_when: true
+
+# --- Chart --------------------------------------------------------------------------------------
+- name: Helm-Chart auf den Server kopieren
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../deploy/helm/threatlake/"
+    dest: "{{ deploy_chart_dir }}/"
+    owner: root
+    group: root
+    mode: "0640"
+    directory_mode: "0750"
+
+- name: Werte für die Installation festlegen
+  ansible.builtin.set_fact:
+    deploy_values:
+      image: "{{ deploy_image_values[deploy_image_source] }}"
+      ingress:
+        # Ein Ingress-Host muss ein DNS-Name sein; bei einer IP (lokale VM) gilt jede Adresse
+        host: "{{ '' if deploy_host is match('^[0-9.:]+$') else deploy_host }}"
+      secrets:
+        nvdApiKey: "{{ deploy_nvd_api_key }}"
+        abusechAuthKey: "{{ deploy_abusech_auth_key }}"
+      collectors:
+        suspend: "{{ not deploy_collectors_enabled }}"
+        kevUrl: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json
+  vars:
+    deploy_image_values:
+      local:
+        api: threatlake-api
+        collectors: threatlake-collectors
+        tag: local
+        pullPolicy: Never
+      registry:
+        api: "ghcr.io/{{ deploy_image_owner }}/threatlake-api"
+        collectors: "ghcr.io/{{ deploy_image_owner }}/threatlake-collectors"
+        tag: "{{ deploy_image_tag }}"
+        pullPolicy: Always
+
+# Idempotent: rollt nur aus, wenn sich Chart oder Werte geändert haben
+- name: ThreatLake ausrollen
+  kubernetes.core.helm:
+    name: threatlake
+    chart_ref: "{{ deploy_chart_dir }}"
+    release_namespace: "{{ deploy_namespace }}"
+    create_namespace: true
+    kubeconfig: "{{ deploy_kubeconfig }}"
+    values: "{{ deploy_values }}"
+    wait: true
+    wait_timeout: 20m

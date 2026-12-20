@@ -1,0 +1,66 @@
+{{- $name := include "threatlake.name" (list . "lakekeeper") }}
+# Lakekeeper: Iceberg-REST-Katalog. Er weiß, welche Tabellen es gibt und welcher Snapshot aktuell ist.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "lakekeeper") | nindent 4 }}
+spec:
+  selector:
+    {{- include "threatlake.selectorLabels" (list . "lakekeeper") | nindent 4 }}
+  ports:
+    - { name: http, port: 8181, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "lakekeeper") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "lakekeeper") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "lakekeeper") | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # Datenbankschema von Lakekeeper anlegen oder aktualisieren (idempotent)
+        - name: migrate
+          image: {{ .Values.lakekeeper.image }}
+          args: ["migrate"]
+          env:
+            {{- include "threatlake.lakekeeperEnv" . | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+      containers:
+        - name: lakekeeper
+          image: {{ .Values.lakekeeper.image }}
+          args: ["serve"]
+          env:
+            {{- include "threatlake.lakekeeperEnv" . | nindent 12 }}
+          ports:
+            - { name: http, containerPort: 8181 }
+          readinessProbe:
+            exec: { command: ["/home/nonroot/lakekeeper", "healthcheck"] }
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            exec: { command: ["/home/nonroot/lakekeeper", "healthcheck"] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.lakekeeper.resources | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+            readOnlyRootFilesystem: true

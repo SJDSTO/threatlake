@@ -2,10 +2,11 @@
 COMPOSE = docker compose -f deploy/compose/docker-compose.yml --env-file .env
 TL      = cd collectors && uv run threatlake
 
-.PHONY: help env up down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean
+.PHONY: help env up down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
+        k3d-up k3d-images helm-install k8s-run k3d-down vm-up vm-images ansible ansible-check vm-down infra-plan
 
 help:      ## Diese Hilfe
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
 env:       ## .env mit Zufallswerten anlegen (API-Keys danach selbst eintragen)
 	./scripts/make-env.sh
@@ -61,3 +62,53 @@ trino:     ## Trino-CLI öffnen
 
 clean:     ## Dienste UND alle Daten löschen
 	$(COMPOSE) down -v
+
+# --- Kubernetes lokal (Phase 6): k3s in Docker mit k3d, siehe docs/kubernetes-lokal.md ----------
+K3D_CLUSTER ?= threatlake
+K3S_IMAGE   ?= rancher/k3s:v1.37.4-k3s1
+K3D_PORT    ?= 8080
+NS          ?= threatlake
+JOB         ?= kev
+
+k3d-up:    ## Lokalen k3s-Cluster mit k3d anlegen (Port 8080 -> Ingress)
+	k3d cluster create $(K3D_CLUSTER) --image $(K3S_IMAGE) --agents 0 \
+	  -p "$(K3D_PORT):80@loadbalancer" --wait
+	kubectl config use-context k3d-$(K3D_CLUSTER)
+	kubectl get nodes
+
+k3d-images: ## API- und Collector-Image bauen und in den k3d-Cluster laden
+	docker build -t threatlake-api:local api
+	docker build -f collectors/Dockerfile -t threatlake-collectors:local .
+	k3d image import -c $(K3D_CLUSTER) threatlake-api:local threatlake-collectors:local
+
+helm-install: ## ThreatLake per Helm in den aktuellen Cluster installieren oder aktualisieren
+	./scripts/helm-install.sh $(HELM_EXTRA_ARGS)
+
+k8s-run:   ## Einen Collector-Lauf im Cluster sofort starten, z. B. make k8s-run JOB=nvd
+	kubectl -n $(NS) create job --from=cronjob/threatlake-collector-$(JOB) $(JOB)-$$(date +%s)
+	@echo "Logs: kubectl -n $(NS) logs -f -l threatlake.io/job=$(JOB) --tail=100"
+
+k3d-down:  ## Lokalen Cluster samt Daten löschen
+	k3d cluster delete $(K3D_CLUSTER)
+
+# --- Linux-Server lokal (Phase 7): VM mit Multipass, eingerichtet mit Ansible --------------------
+vm-up:     ## Ubuntu-VM mit Multipass anlegen und Ansible-Inventar schreiben
+	./infra/local-vm/vm-up.sh
+
+vm-images: ## Images für die VM bauen und als Datei ablegen (Ansible lädt sie hoch)
+	./infra/local-vm/save-images.sh
+
+ansible:   ## VM härten, k3s installieren und ThreatLake ausrollen (zweiter Lauf: changed=0)
+	cd infra/ansible && ansible-galaxy collection install -r requirements.yml >/dev/null \
+	  && ansible-playbook -i inventory.ini site.yml
+
+ansible-check: ## ansible-lint und Syntax-Check
+	cd infra/ansible && ansible-lint && ansible-playbook -i inventory.example.ini site.yml --syntax-check
+
+vm-down:   ## VM löschen
+	multipass delete --purge threatlake
+
+# --- Cloud-Server (optional, später): nur Code, nichts wird bestellt -----------------------------
+infra-plan: ## Terraform prüfen, ohne etwas anzulegen (braucht keinen Cloud-Zugang)
+	terraform -chdir=infra/terraform init -backend=false
+	terraform -chdir=infra/terraform validate

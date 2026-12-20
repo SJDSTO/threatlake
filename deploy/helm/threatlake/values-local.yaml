@@ -1,0 +1,12 @@
+# Lokaler k3d-Cluster auf dem Mac: Images selbst gebaut und importiert (make k3d-images),
+# kein TLS, CronJobs angehalten. Einen Lauf startest du von Hand (siehe docs/kubernetes-lokal.md).
+image:
+  api: threatlake-api
+  collectors: threatlake-collectors
+  tag: "local"
+  pullPolicy: Never
+
+collectors:
+  suspend: true
+  # Der GitHub-Spiegel von CISA ist auch hinter strengen Firmen-Proxys meist erreichbar
+  kevUrl: https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json

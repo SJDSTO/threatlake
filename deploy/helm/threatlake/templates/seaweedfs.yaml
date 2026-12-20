@@ -1,0 +1,92 @@
+{{- $name := include "threatlake.name" (list . "seaweedfs") }}
+# SeaweedFS: S3-kompatibler Objektspeicher für die Parquet- und Metadaten-Dateien des Iceberg-Lakes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "seaweedfs") | nindent 4 }}
+data:
+  entrypoint.sh: |
+    #!/bin/sh
+    # Zugangsdaten kommen aus dem Secret, nicht aus einer eingecheckten Datei
+    set -eu
+    printf '{"identities":[{"name":"threatlake","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}\n' \
+      "$S3_ACCESS_KEY" "$S3_SECRET_KEY" > /tmp/s3.json
+    exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "seaweedfs") | nindent 4 }}
+spec:
+  selector:
+    {{- include "threatlake.selectorLabels" (list . "seaweedfs") | nindent 4 }}
+  ports:
+    - { name: s3, port: 8333, targetPort: s3 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "seaweedfs") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "seaweedfs") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "seaweedfs") | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: seaweedfs
+          image: {{ .Values.seaweedfs.image }}
+          command: ["/bin/sh", "/threatlake/entrypoint.sh"]
+          env:
+            {{- include "threatlake.secretEnv" (list . "S3_ACCESS_KEY" "S3_ACCESS_KEY") | nindent 12 }}
+            {{- include "threatlake.secretEnv" (list . "S3_SECRET_KEY" "S3_SECRET_KEY") | nindent 12 }}
+          ports:
+            - { name: s3, containerPort: 8333 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: s3 }
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: s3 }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.seaweedfs.resources | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            - { name: script, mountPath: /threatlake, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: script
+          configMap: { name: {{ $name }} }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "threatlake.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.seaweedfs.storage }}

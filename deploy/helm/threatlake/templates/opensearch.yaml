@@ -1,0 +1,83 @@
+{{- $name := include "threatlake.name" (list . "opensearch") }}
+# OpenSearch: Volltextsuche mit Tippfehler-Toleranz. Abgeleiteter Index, jederzeit aus PostgreSQL neu aufbaubar.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "opensearch") | nindent 4 }}
+spec:
+  selector:
+    {{- include "threatlake.selectorLabels" (list . "opensearch") | nindent 4 }}
+  ports:
+    - { name: https, port: 9200, targetPort: https }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "opensearch") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "opensearch") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "opensearch") | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      {{- if .Values.opensearch.sysctlInitContainer }}
+      initContainers:
+        - name: sysctl
+          image: {{ .Values.opensearch.image }}
+          command: ["sh", "-c", "sysctl -w vm.max_map_count=262144"]
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            privileged: true
+      {{- end }}
+      containers:
+        - name: opensearch
+          image: {{ .Values.opensearch.image }}
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: OPENSEARCH_JAVA_OPTS, value: "-Xms{{ .Values.opensearch.heap }} -Xmx{{ .Values.opensearch.heap }}" }
+            {{- include "threatlake.secretEnv" (list . "OPENSEARCH_INITIAL_ADMIN_PASSWORD" "OPENSEARCH_PASSWORD") | nindent 12 }}
+          ports:
+            - { name: https, containerPort: 9200 }
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - curl -sk -o /dev/null -w '%{http_code}' -u "admin:${OPENSEARCH_INITIAL_ADMIN_PASSWORD}" https://localhost:9200/_cluster/health | grep -q 200
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket: { port: https }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.opensearch.resources | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /usr/share/opensearch/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "threatlake.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.opensearch.storage }}

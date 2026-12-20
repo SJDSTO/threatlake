@@ -1,0 +1,19 @@
+# Richtet einen Ubuntu-Server (lokal: die Multipass-VM) komplett ein:
+# Updates, Härtung, k3s und ThreatLake per Helm. Mehrfach ausführbar; der zweite Lauf ändert nichts.
+#   ansible-playbook -i inventory.ini site.yml
+- name: Auf den Server warten
+  hosts: k3s
+  gather_facts: false
+  tasks:
+    - name: SSH-Verbindung abwarten
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+- name: ThreatLake-Server einrichten
+  hosts: k3s
+  become: true
+  roles:
+    - common
+    - hardening
+    - k3s
+    - deploy

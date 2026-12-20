@@ -1,0 +1,11 @@
+deploy_namespace: threatlake
+deploy_chart_dir: /opt/threatlake/chart
+deploy_image_dir: /opt/threatlake/images
+deploy_image_source: local
+deploy_image_tag: main
+deploy_image_owner: sjdsto
+deploy_host: ""
+deploy_collectors_enabled: true
+deploy_nvd_api_key: ""
+deploy_abusech_auth_key: ""
+deploy_kubeconfig: /etc/rancher/k3s/k3s.yaml

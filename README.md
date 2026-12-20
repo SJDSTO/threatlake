@@ -1,5 +1,7 @@
 # threatlake
 
+[![ci](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml) [![build](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml) [![Lizenz](https://img.shields.io/badge/Lizenz-Apache--2.0-blue)](LICENSE)
+
 Threat-Intelligence-Datenplattform: sammelt Schwachstellen- und Bedrohungsdaten aus öffentlichen Quellen (NVD, CISA KEV, EPSS, abuse.ch ThreatFox), speichert sie geprüft und ohne Duplikate in PostgreSQL und historisiert in einem Data Lake auf Apache Iceberg und macht sie per REST-API und Volltextsuche abfragbar.
 
 ThreatLake beantwortet Fragen wie:
@@ -8,7 +10,7 @@ ThreatLake beantwortet Fragen wie:
 - Ist diese IP, Domain oder dieser Datei-Hash als Indikator bekannt, und zu welcher Malware-Familie gehört er?
 - Wie hat sich die Zahl kritischer CVEs pro Monat entwickelt, und wie sah der Datenstand vor 30 Tagen aus?
 
-> Status: v0.1 – Collector, PostgreSQL, Iceberg-Lake mit Trino, OpenSearch und REST-API laufen lokal mit Docker Compose. Kubernetes, Terraform und Ansible folgen (Phasen 6 und 7, siehe [Issues](https://github.com/SJDSTO/threatlake/issues)).
+> Status: v0.2 – Collector, PostgreSQL, Iceberg-Lake mit Trino, OpenSearch und REST-API laufen lokal mit Docker Compose **oder** als Helm-Chart auf k3s (k3d auf dem Mac, Multipass-VM mit Ansible). GitHub Actions testet jeden Pull Request und veröffentlicht geprüfte Multi-Arch-Images in GHCR. Alles läuft lokal; ein Cloud-Server ist optional und kommt später.
 
 ## Architektur
 
@@ -33,6 +35,11 @@ flowchart LR
 | `lake/sql/` | Trino-SQL für Silver, Gold und Wartung; `lake/queries/` Beispielabfragen und Time Travel |
 | `search/` | OpenSearch-Mappings und Beispielabfragen |
 | `deploy/compose/` | Docker Compose für den lokalen Betrieb |
+| `deploy/helm/threatlake/` | Helm-Chart für Kubernetes (k3s): Datendienste, API, Collector als CronJobs, Ingress, NetworkPolicies |
+| `infra/ansible/` | Ansible-Rollen `common`, `hardening`, `k3s`, `deploy` für einen Ubuntu-Server (lokal: Multipass-VM) |
+| `infra/local-vm/` | Multipass-VM als lokaler „Server“ |
+| `infra/terraform/` | optional: Cloud-Server bei Hetzner als Code (lokal nicht nötig) |
+| `.github/` | CI (Tests, Lint, Secret-Scan, Helm-Testlauf), Image-Build mit Trivy, Releases, Dependabot |
 
 ## Schnellstart
 
@@ -56,6 +63,29 @@ Danach:
 `make ingest` regelmäßig laufen lassen (z. B. stündlich per cron): ThreatFox liefert höchstens 7 Tage, ältere Einträge hält nur ThreatLake selbst. Ohne `ABUSECH_AUTH_KEY` überspringt `run all` ThreatFox mit einer Warnung.
 
 Die Collector laufen auch als Container: `docker compose -f deploy/compose/docker-compose.yml --env-file .env run --rm collectors run all`.
+
+## Kubernetes, CI/CD und Automatisierung
+
+Was die Bausteine tun und warum es sie gibt, erklärt [docs/komponenten.md](docs/komponenten.md) in einfachen Worten.
+
+```bash
+# Kubernetes lokal (k3s in Docker), Voraussetzung: brew install k3d helm kubectl
+make down          # Compose-Stack stoppen, damit Port 8080 frei ist
+make k3d-up        # Cluster anlegen
+make k3d-images    # Images bauen und in den Cluster laden
+make helm-install  # Helm-Chart installieren -> http://localhost:8080
+make k8s-run JOB=kev
+
+# "Server" lokal: Ubuntu-VM mit Multipass, eingerichtet mit Ansible
+make vm-up && make vm-images && make ansible
+```
+
+| Thema | Anleitung |
+|---|---|
+| Helm-Chart auf k3d | [docs/kubernetes-lokal.md](docs/kubernetes-lokal.md) |
+| Multipass-VM mit Ansible, später eigener Server | [docs/server-lokal.md](docs/server-lokal.md) |
+| Workflows, GHCR, Releases | [docs/ci-cd.md](docs/ci-cd.md) |
+| Betrieb und Fehlersuche | [docs/runbook.md](docs/runbook.md) |
 
 ## Die drei Fragen per API
 
@@ -111,7 +141,7 @@ EPSS wird zunächst für alle KEV-Einträge und für CVEs der letzten 12 Monate 
 
 ## Roadmap
 
-Phasen und Aufgaben stehen als Issues mit den Labels `phase-0` bis `phase-8` im Repo. Nächste Schritte: vollständige CI/CD-Pipeline mit Images in GHCR und Trivy (Phase 5), Helm-Chart für k3s (Phase 6), Terraform und Ansible (Phase 7).
+Phasen und Aufgaben stehen als Issues mit den Labels `phase-0` bis `phase-8` im Repo. Phasen 0 bis 7 sind umgesetzt; der Cloud-Server aus Phase 7 ist bewusst optional (ADR-007). Nächster Schritt: Dokumentation und Release v1.0.0 (Phase 8), danach eigener Server.
 
 ## Lizenz
 

@@ -1,0 +1,66 @@
+{{- if .Values.networkPolicies.enabled }}
+{{- /*
+  Grundsatz: eingehender Verkehr ist verboten, außer für die Pfeile im Architekturbild.
+  Wer darf wen erreichen (Ziel <- Quellen):
+*/}}
+{{- $rules := dict
+  "postgres"   (dict "port" 5432 "from" (list "api" "collector" "lakekeeper"))
+  "seaweedfs"  (dict "port" 8333 "from" (list "collector" "lakekeeper" "trino"))
+  "lakekeeper" (dict "port" 8181 "from" (list "collector" "trino"))
+  "trino"      (dict "port" 8080 "from" (list "api" "collector"))
+  "opensearch" (dict "port" 9200 "from" (list "api" "collector"))
+}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "threatlake.name" (list . "default-deny-ingress") }}
+  labels:
+    {{- include "threatlake.labels" (list . "networkpolicy") | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# API: nur vom Ingress-Controller (Traefik)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "threatlake.name" (list . "api-from-ingress") }}
+  labels:
+    {{- include "threatlake.labels" (list . "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicies.ingressNamespace }}
+      ports:
+        - { port: 8080, protocol: TCP }
+{{- range $target, $r := $rules }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "threatlake.name" (list $ (printf "%s-ingress" $target)) }}
+  labels:
+    {{- include "threatlake.labels" (list $ "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list $ $target) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range $r.from }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              app.kubernetes.io/component: {{ . }}
+        {{- end }}
+      ports:
+        - { port: {{ $r.port }}, protocol: TCP }
+{{- end }}
+{{- end }}
