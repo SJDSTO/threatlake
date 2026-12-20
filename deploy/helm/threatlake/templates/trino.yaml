@@ -1,0 +1,116 @@
+{{- $name := include "threatlake.name" (list . "trino") }}
+# Trino: SQL-Engine über dem Lake. Baut Silver/Gold und beantwortet Statistik- und Time-Travel-Fragen.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "trino") | nindent 4 }}
+data:
+  lake.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://{{ include "threatlake.name" (list . "lakekeeper") }}:8181/catalog
+    iceberg.rest-catalog.warehouse=threatlake
+    iceberg.rest-catalog.vended-credentials-enabled=false
+    fs.s3.enabled=true
+    s3.endpoint=http://{{ include "threatlake.name" (list . "seaweedfs") }}:8333
+    s3.region=us-east-1
+    s3.path-style-access=true
+    s3.aws-access-key=${ENV:S3_ACCESS_KEY}
+    s3.aws-secret-key=${ENV:S3_SECRET_KEY}
+  config.properties: |
+    # Einzelknoten: Koordinator und Worker in einem Pod
+    coordinator=true
+    node-scheduler.include-coordinator=true
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    catalog.management=static
+    query.max-memory-per-node={{ .Values.trino.queryMaxMemory }}
+    query.max-memory={{ .Values.trino.queryMaxMemory }}
+    memory.heap-headroom-per-node={{ .Values.trino.heapHeadroom }}
+    task.max-drivers-per-task=4
+  jvm.config: |
+    -server
+    -Xmx{{ .Values.trino.heap }}
+    -XX:InitialRAMPercentage=80
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+ExitOnOutOfMemoryError
+    -XX:-OmitStackTraceInFastThrow
+    -XX:ReservedCodeCacheSize=256M
+    -XX:PerMethodRecompilationCutoff=10000
+    -XX:PerBytecodeRecompilationCutoff=10000
+    -Djdk.attach.allowAttachSelf=true
+    -Djdk.nio.maxCachedBufferSize=2000000
+    -Dfile.encoding=UTF-8
+    -XX:+EnableDynamicAgentLoading
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "trino") | nindent 4 }}
+spec:
+  selector:
+    {{- include "threatlake.selectorLabels" (list . "trino") | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "trino") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "trino") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "trino") | nindent 8 }}
+      annotations:
+        # Geänderte Einstellungen starten den Pod neu
+        checksum/config: {{ printf "%s%s" .Values.trino.heap .Values.trino.queryMaxMemory | sha256sum | trunc 16 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: trino
+          image: {{ .Values.trino.image }}
+          env:
+            {{- include "threatlake.secretEnv" (list . "S3_ACCESS_KEY" "S3_ACCESS_KEY") | nindent 12 }}
+            {{- include "threatlake.secretEnv" (list . "S3_SECRET_KEY" "S3_SECRET_KEY") | nindent 12 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            exec: { command: ["/usr/lib/trino/bin/health-check"] }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /v1/info, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.trino.resources | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            # Nur der Katalog "lake"; ersetzt die Beispielkataloge des Images
+            - { name: catalog, mountPath: /etc/trino/catalog, readOnly: true }
+            - { name: config, mountPath: /etc/trino/config.properties, subPath: config.properties }
+            - { name: config, mountPath: /etc/trino/jvm.config, subPath: jvm.config }
+      volumes:
+        - name: config
+          configMap: { name: {{ $name }} }
+        - name: catalog
+          configMap:
+            name: {{ $name }}
+            items: [{ key: lake.properties, path: lake.properties }]

@@ -1,0 +1,77 @@
+{{- $name := include "threatlake.name" (list . "api") }}
+# REST-API und Weboberfläche (Spring Boot). Führt beim Start die Flyway-Migrationen aus.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "api") | nindent 4 }}
+spec:
+  selector:
+    {{- include "threatlake.selectorLabels" (list . "api") | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "threatlake.labels" (list . "api") | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      {{- include "threatlake.selectorLabels" (list . "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "api") | nindent 8 }}
+    spec:
+      {{- include "threatlake.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: "{{ .Values.image.api }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "threatlake.secretEnv" (list . "DB_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
+            {{- include "threatlake.secretEnv" (list . "DB_OWNER_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
+            {{- include "threatlake.secretEnv" (list . "OPENSEARCH_PASSWORD" "OPENSEARCH_PASSWORD") | nindent 12 }}
+            {{- include "threatlake.secretEnv" (list . "ADMIN_API_KEY" "ADMIN_API_KEY") | nindent 12 }}
+            - name: DB_URL
+              value: "jdbc:postgresql://{{ include "threatlake.name" (list . "postgres") }}:5432/threatlake"
+            - { name: DB_USER, value: threatlake }
+            - { name: DB_OWNER_USER, value: threatlake }
+            - name: TRINO_URL
+              value: "jdbc:trino://{{ include "threatlake.name" (list . "trino") }}:8080/lake"
+            - name: OPENSEARCH_URL
+              value: "https://{{ include "threatlake.name" (list . "opensearch") }}:9200"
+            - { name: JAVA_TOOL_OPTIONS, value: {{ .Values.api.javaOpts | quote }} }
+          ports:
+            - { name: http, containerPort: 8080 }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext:
+            {{- include "threatlake.containerSecurity" . | nindent 12 }}
+            # Schreibgeschützt; Tomcat braucht nur ein beschreibbares /tmp
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

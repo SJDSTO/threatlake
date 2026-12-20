@@ -1,0 +1,20 @@
+# Richtet nach jeder Installation und jedem Upgrade den Lake ein: Bucket in SeaweedFS,
+# Warehouse in Lakekeeper und Bronze-Tabelle. Idempotent; wiederholt sich, bis alles bereit ist.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "threatlake.name" (list . "lake-init") }}
+  labels:
+    {{- include "threatlake.labels" (list . "lake-init" "collector") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "threatlake.labels" (list . "lake-init" "collector") | nindent 8 }}
+    spec:
+      {{- include "threatlake.collectorPod" (list . (list "lake" "init")) | nindent 6 }}

@@ -1,0 +1,29 @@
+{{- /* Ein CronJob je Quelle bzw. Aufgabe; Zeitpläne in values.yaml unter collectors.jobs */}}
+{{- range $job, $cfg := .Values.collectors.jobs }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "threatlake.name" (list $ (printf "collector-%s" $job)) }}
+  labels:
+    {{- include "threatlake.labels" (list $ "collector") | nindent 4 }}
+    threatlake.io/job: {{ $job }}
+spec:
+  schedule: {{ $cfg.schedule | quote }}
+  timeZone: Etc/UTC
+  suspend: {{ $.Values.collectors.suspend }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            {{- include "threatlake.labels" (list $ "collector") | nindent 12 }}
+            threatlake.io/job: {{ $job }}
+        spec:
+          {{- include "threatlake.collectorPod" (list $ $cfg.args) | nindent 10 }}
+{{- end }}

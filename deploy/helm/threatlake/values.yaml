@@ -1,0 +1,111 @@
+# ThreatLake – Standardwerte. Für den lokalen k3d-Cluster ergänzt values-local.yaml diese Werte.
+# Jede Komponente ist ein eigenes Deployment oder StatefulSet in diesem Chart (siehe ADR-006).
+
+# Images aus der eigenen Pipeline (Workflow "build"). Der Tag gilt für API und Collector.
+image:
+  api: ghcr.io/sjdsto/threatlake-api
+  collectors: ghcr.io/sjdsto/threatlake-collectors
+  tag: "main"
+  pullPolicy: IfNotPresent
+  # Nur nötig, wenn die GHCR-Pakete privat sind: Name eines docker-registry-Secrets
+  pullSecrets: []
+
+# Speicherklasse für alle Volumes; leer = Standard des Clusters (k3s: local-path)
+storageClass: ""
+
+# Zugang von außen über den Ingress-Controller (k3s bringt Traefik mit)
+ingress:
+  enabled: true
+  className: traefik
+  # Leer = jeder Hostname (praktisch lokal: http://localhost:8080)
+  host: ""
+  tls:
+    enabled: false
+    # cert-manager-ClusterIssuer, z. B. "letsencrypt"; leer = Zertifikat selbst ins Secret legen
+    clusterIssuer: ""
+    secretName: threatlake-tls
+
+# Geheimnisse. Ohne existingSecret erzeugt der Chart beim ersten Installieren Zufallswerte
+# und behält sie bei jedem Upgrade (das Secret bleibt auch nach "helm uninstall" erhalten,
+# damit die Daten in den Volumes lesbar bleiben).
+secrets:
+  # Name eines vorhandenen Secrets, z. B. aus Sealed Secrets. Es braucht die Schlüssel
+  # POSTGRES_PASSWORD, OPENSEARCH_PASSWORD, LAKEKEEPER_ENCRYPTION_KEY, S3_ACCESS_KEY,
+  # S3_SECRET_KEY, ADMIN_API_KEY, NVD_API_KEY und ABUSECH_AUTH_KEY.
+  existingSecret: ""
+  # Kostenlose API-Keys (siehe README); leer = NVD langsamer, ThreatFox wird übersprungen
+  nvdApiKey: ""
+  abusechAuthKey: ""
+
+# Standardmäßig ist jeder eingehende Verkehr verboten; erlaubt sind nur die Pfeile aus dem
+# Architekturbild (Collector -> PostgreSQL usw.) und der Ingress-Controller -> API.
+networkPolicies:
+  enabled: true
+  # Namespace des Ingress-Controllers (k3s: Traefik in kube-system)
+  ingressNamespace: kube-system
+
+api:
+  replicas: 1
+  javaOpts: "-XX:MaxRAMPercentage=75"
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+postgres:
+  image: postgres:17
+  storage: 5Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+seaweedfs:
+  image: chrislusf/seaweedfs:4.58
+  storage: 10Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+lakekeeper:
+  image: quay.io/lakekeeper/catalog:v0.13.9
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+trino:
+  image: trinodb/trino:484
+  # Die Silver-Transformation über alle NVD-CVEs braucht viel Speicher (Compose: 4G).
+  heap: 3G
+  queryMaxMemory: 1800MB
+  heapHeadroom: 700MB
+  resources:
+    requests: { cpu: 250m, memory: 2Gi }
+    limits: { memory: 4Gi }
+
+opensearch:
+  image: opensearchproject/opensearch:3.10.1
+  heap: 512m
+  storage: 5Gi
+  # OpenSearch braucht vm.max_map_count >= 262144 auf dem Knoten. Docker Desktop und
+  # Ansible (Rolle common) setzen das schon; true = privilegierter Init-Container setzt es.
+  sysctlInitContainer: false
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 1536Mi }
+
+collectors:
+  # Alle CronJobs anhalten (z. B. auf dem Laptop, wenn nichts automatisch laufen soll)
+  suspend: false
+  # Leer = offizielle CISA-Adresse; alternativ der GitHub-Spiegel von CISA
+  kevUrl: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  # Zeitpläne in UTC (Cron-Syntax). args = Argumente für das CLI "threatlake".
+  jobs:
+    nvd: { schedule: "15 */2 * * *", args: ["run", "nvd"] }
+    kev: { schedule: "30 6 * * *", args: ["run", "kev"] }
+    epss: { schedule: "0 7 * * *", args: ["run", "epss"] }
+    threatfox: { schedule: "5 * * * *", args: ["run", "threatfox"] }
+    index: { schedule: "25 * * * *", args: ["index"] }
+    transform: { schedule: "40 2 * * *", args: ["lake", "transform"] }
+    maintain: { schedule: "0 4 * * 0", args: ["lake", "maintain"] }

@@ -1,0 +1,17 @@
+ThreatLake ist installiert (Release {{ .Release.Name }}, Namespace {{ .Release.Namespace }}).
+
+Pods beobachten:
+  kubectl -n {{ .Release.Namespace }} get pods -w
+
+{{- if .Values.ingress.enabled }}
+Weboberfläche und API über den Ingress:
+  {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ default "localhost:8080" .Values.ingress.host }}/
+  Swagger UI: /swagger-ui.html
+{{- end }}
+
+Einen Collector-Lauf sofort starten (z. B. KEV):
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "threatlake.name" (list . "collector-kev") }} kev-jetzt
+  kubectl -n {{ .Release.Namespace }} logs -f job/kev-jetzt
+
+Admin-API-Key auslesen:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "threatlake.secretName" . }} -o jsonpath='{.data.ADMIN_API_KEY}' | base64 -d

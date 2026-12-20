@@ -1,0 +1,12 @@
+apiVersion: v2
+name: threatlake
+description: >-
+  ThreatLake – Threat-Intelligence-Datenplattform: Collector, PostgreSQL, Iceberg-Lake
+  (SeaweedFS, Lakekeeper, Trino), OpenSearch und REST-API als ein Helm-Chart.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+home: https://github.com/SJDSTO/threatlake
+sources:
+  - https://github.com/SJDSTO/threatlake
+keywords: [threat-intelligence, cve, iceberg, trino, opensearch]

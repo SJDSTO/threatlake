@@ -1,0 +1,13 @@
+# GitHub-Runner: weniger Speicher als ein Mac, also kleine Heaps. Nur für den Testlauf in CI.
+trino:
+  heap: 1200M
+  queryMaxMemory: 600MB
+  heapHeadroom: 300MB
+  resources:
+    requests: { cpu: 100m, memory: 1Gi }
+    limits: { memory: 1600Mi }
+opensearch:
+  heap: 384m
+  resources:
+    requests: { cpu: 100m, memory: 768Mi }
+    limits: { memory: 1Gi }

@@ -1,0 +1,39 @@
+{{- if .Values.ingress.enabled }}
+{{- $svc := include "threatlake.name" (list . "api") }}
+# Nur Weboberfläche, API und Swagger UI sind von außen erreichbar; /actuator bewusst nicht.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "threatlake.fullname" . }}
+  labels:
+    {{- include "threatlake.labels" (list . "api") | nindent 4 }}
+  {{- with .Values.ingress.tls.clusterIssuer }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ . | quote }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - secretName: {{ .Values.ingress.tls.secretName }}
+      {{- with .Values.ingress.host }}
+      hosts: [{{ . | quote }}]
+      {{- end }}
+  {{- end }}
+  rules:
+    - {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          {{- range list "/" "/index.html" "/favicon.svg" "/swagger-ui.html" }}
+          - path: {{ . }}
+            pathType: Exact
+            backend: { service: { name: {{ $svc }}, port: { name: http } } }
+          {{- end }}
+          {{- range list "/assets" "/api" "/swagger-ui" "/v3/api-docs" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend: { service: { name: {{ $svc }}, port: { name: http } } }
+          {{- end }}
+{{- end }}
