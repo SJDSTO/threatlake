@@ -1,0 +1,23 @@
+# Einstellungen für alle Server. Geheimnisse gehören NICHT hierher: API-Keys kommen aus
+# Umgebungsvariablen, alle Passwörter erzeugt der Helm-Chart im Cluster.
+
+common_timezone: Europe/Berlin
+
+# Ports, die von außen offen sind (Ingress über Traefik und SSH)
+hardening_open_tcp_ports: ["22", "80", "443"]
+
+# Herkunft der Images:
+#   local    = make vm-images baut sie auf dem Mac; Ansible lädt sie hoch (keine Registry nötig)
+#   registry = Images aus GHCR (Workflow "build"); die Pakete müssen öffentlich sein
+deploy_image_source: local
+deploy_image_tag: main
+deploy_image_owner: sjdsto
+
+# Hostname für den Ingress steht im Inventar (deploy_host); eine IP heißt: jede Adresse.
+
+# Kostenlose API-Keys: vor dem Lauf exportieren, z. B. export NVD_API_KEY=...
+deploy_nvd_api_key: "{{ lookup('ansible.builtin.env', 'NVD_API_KEY') }}"
+deploy_abusech_auth_key: "{{ lookup('ansible.builtin.env', 'ABUSECH_AUTH_KEY') }}"
+
+# CronJobs der Collector aktiv (true = automatisch sammeln)
+deploy_collectors_enabled: true

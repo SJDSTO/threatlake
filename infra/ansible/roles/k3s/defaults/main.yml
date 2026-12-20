@@ -1,0 +1,6 @@
+# Feste Versionen statt "latest": Updates bewusst per Pull Request
+k3s_version: "v1.37.4+k3s1"
+k3s_helm_version: "v4.3.3"
+k3s_helm_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+# kubeconfig landet auf deinem Mac; Zugriff über einen SSH-Tunnel (Port 6443 bleibt zu)
+k3s_kubeconfig_local: "~/.kube/threatlake-vm.yaml"

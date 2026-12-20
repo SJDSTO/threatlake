@@ -14,3 +14,5 @@ target/
 .coverage
 coverage.xml
 warehouse/
+infra/ansible/files/images/*.tar
+.ansible/

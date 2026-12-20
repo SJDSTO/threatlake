@@ -1,0 +1,21 @@
+- name: Paketliste aktualisieren und System aktualisieren
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: dist
+
+- name: Grundpakete installieren
+  ansible.builtin.apt:
+    name: [unattended-upgrades, fail2ban, ufw, curl, jq, htop, python3-yaml]
+    state: present
+
+- name: Zeitzone setzen
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: OpenSearch braucht mehr Memory-Maps
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "262144"
+    sysctl_set: true
+    state: present

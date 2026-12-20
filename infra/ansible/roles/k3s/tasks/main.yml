@@ -1,0 +1,32 @@
+- name: Installationsskript laden
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/bin/k3s-install.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: K3s installieren
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh --write-kubeconfig-mode 600
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  args:
+    creates: /usr/local/bin/k3s
+
+- name: Warten, bis der Knoten bereit ist
+  ansible.builtin.command: k3s kubectl wait --for=condition=Ready node --all --timeout=180s
+  changed_when: false
+
+- name: Helm installieren
+  ansible.builtin.unarchive:
+    src: "https://get.helm.sh/helm-{{ k3s_helm_version }}-linux-{{ k3s_helm_arch }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts: [--strip-components=1, "linux-{{ k3s_helm_arch }}/helm"]
+    creates: /usr/local/bin/helm
+
+- name: Kubeconfig auf deinen Rechner holen
+  ansible.builtin.fetch:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "{{ k3s_kubeconfig_local }}"
+    flat: true
