@@ -52,3 +52,30 @@ Im Compose-Netz heißen die Dienste `postgres`, `seaweedfs:8333`, `lakekeeper:81
 für die API frei bleibt). Alle Ports sind nur an `127.0.0.1` gebunden.
 Der Lake-Katalog nennt den Objektspeicher so, wie Lakekeeper ihn sieht (`http://seaweedfs:8333`); läuft der
 Collector auf dem Rechner, ersetzt er die Adresse durch `S3_ENDPOINT` (Standard `http://localhost:8333`).
+
+## Betrieb auf Kubernetes
+
+Derselbe Aufbau läuft als Helm-Chart (`deploy/helm/threatlake`) in k3s: Datendienste als StatefulSets,
+Lakekeeper, Trino und API als Deployments, die Collector als CronJobs. Dienstnamen im Cluster:
+`threatlake-postgres:5432`, `threatlake-seaweedfs:8333`, `threatlake-lakekeeper:8181`,
+`threatlake-trino:8080`, `threatlake-opensearch:9200`, `threatlake-api:8080`. Von außen ist nur der Ingress
+erreichbar; NetworkPolicies erlauben genau die Pfeile im Bild oben.
+
+```mermaid
+flowchart LR
+  GH[GitHub Actions<br/>Tests, Trivy] -->|Images| R[(GHCR)]
+  R --> K
+  subgraph K[k3s: k3d auf dem Mac, Multipass-VM oder Server]
+    I[Traefik-Ingress] --> API[API]
+    CJ[CronJobs: Collector] --> PG[(PostgreSQL)]
+    CJ --> LK[Lakekeeper] --> SW[(SeaweedFS)]
+    CJ --> OS[(OpenSearch)]
+    API --> PG
+    API --> OS
+    API --> TR[Trino] --> LK
+    TR --> SW
+  end
+  AN[Ansible] -->|härtet, installiert k3s, rollt aus| K
+```
+
+Bausteine und Gründe: [komponenten.md](komponenten.md). Entscheidungen: ADR-005 bis ADR-007.
