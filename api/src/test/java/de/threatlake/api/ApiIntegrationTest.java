@@ -138,6 +138,28 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void overviewCountsWhatIsInTheDatabase() throws Exception {
+        jdbc.update("INSERT INTO ingest_run (source, status, records) VALUES ('kev', 'ok', 4)");
+        mvc.perform(get("/api/v1/overview"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.totals.cves").value(3))
+           .andExpect(jsonPath("$.totals.criticalCves").value(2))
+           .andExpect(jsonPath("$.totals.kev").value(4))
+           .andExpect(jsonPath("$.totals.iocs").value(2))
+           .andExpect(jsonPath("$.topKevVendors[0].vendor").value("Microsoft"))
+           .andExpect(jsonPath("$.topKevVendors[0].kev").value(3))
+           .andExpect(jsonPath("$.sources[0].source").value("kev"))
+           .andExpect(jsonPath("$.sources[0].error").doesNotExist());
+    }
+
+    @Test
+    void webUiIsServedWithoutLogin() throws Exception {
+        mvc.perform(get("/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/assets/app.js")).andExpect(status().isOk());
+        mvc.perform(get("/assets/app.css")).andExpect(status().isOk());
+    }
+
+    @Test
     void healthIsUp() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }

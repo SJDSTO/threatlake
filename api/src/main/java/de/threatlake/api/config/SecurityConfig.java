@@ -27,6 +27,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info",
                                  "/actuator/prometheus", "/v3/api-docs/**", "/swagger-ui/**",
                                  "/swagger-ui.html", "/error", "/").permitAll()
+                // Weboberfläche: statische Dateien aus resources/static
+                .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**", "/favicon.svg").permitAll()
                 .anyRequest().denyAll())
             .addFilterBefore(new ApiKeyFilter(props.apiKey()), UsernamePasswordAuthenticationFilter.class)
             .build();

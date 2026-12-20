@@ -29,7 +29,7 @@ flowchart LR
 | Ordner | Inhalt |
 |---|---|
 | `collectors/` | Python 3.12+: Collector, Lake-Writer (PyIceberg), Indexer, CLI `threatlake` |
-| `api/` | Java 25, Spring Boot 4.2: REST-API, Flyway-Migrationen unter `src/main/resources/db/migration` |
+| `api/` | Java 25, Spring Boot 4.2: REST-API, Flyway-Migrationen unter `src/main/resources/db/migration`, Weboberfläche unter `src/main/resources/static` (ohne Build-Schritt und ohne CDN) |
 | `lake/sql/` | Trino-SQL für Silver, Gold und Wartung; `lake/queries/` Beispielabfragen und Time Travel |
 | `search/` | OpenSearch-Mappings und Beispielabfragen |
 | `deploy/compose/` | Docker Compose für den lokalen Betrieb |
@@ -48,6 +48,7 @@ make ingest    # KEV, EPSS, ThreatFox und NVD-Änderungen holen, Silver/Gold bau
 
 Danach:
 
+- Weboberfläche: <http://localhost:8080> – Überblick, die drei Fragen mit Formularen, CVE-Details, Zeitreise und ein Glossar. Jedes **?** öffnet eine Erklärung des Begriffs daneben.
 - Swagger UI: <http://localhost:8080/swagger-ui.html>
 - Trino-CLI: `make trino`
 - Alle Befehle: `make help`
@@ -71,7 +72,7 @@ curl -s 'localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL'
 curl -s "localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL&asOf=$(date -u -d '-30 days' +%F)"
 ```
 
-Weitere Endpunkte: `GET /api/v1/cves` (Filter `vendor`, `severity`, `kev`, `minEpss`, `sort`), `GET /api/v1/cves/{id}`, `GET /api/v1/cves/{id}/epss-history`, `GET /api/v1/cves/search?q=`, `GET /api/v1/stats/lake-snapshots`, `GET /api/v1/admin/ingest-runs` (nur mit Header `X-API-Key`). Fehler kommen einheitlich als Problem Details (RFC 9457). Indikatoren gibt die API entschärft aus (`hxxp://`, `[.]`).
+Weitere Endpunkte: `GET /api/v1/overview` (Kennzahlen für die Weboberfläche), `GET /api/v1/cves` (Filter `vendor`, `severity`, `kev`, `minEpss`, `sort`), `GET /api/v1/cves/{id}`, `GET /api/v1/cves/{id}/epss-history`, `GET /api/v1/cves/search?q=`, `GET /api/v1/stats/lake-snapshots`, `GET /api/v1/admin/ingest-runs` (nur mit Header `X-API-Key`). Fehler kommen einheitlich als Problem Details (RFC 9457). Indikatoren gibt die API entschärft aus (`hxxp://`, `[.]`).
 
 Beispiel für SQL direkt in PostgreSQL, „Top 10 der ausgenutzten CVEs nach EPSS“:
 
