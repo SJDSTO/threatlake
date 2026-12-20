@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ThreatLake – Threat-Intelligence-Datenplattform</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<!-- ================= Sidebar ================= -->
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="brand-logo">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>
+    </div>
+    <div>
+      <div class="brand-name">ThreatLake</div>
+      <div class="brand-sub">v0.1 · localhost</div>
+    </div>
+  </div>
+
+  <nav class="nav" aria-label="Bereiche">
+    <button class="nav-btn active" data-tab="overview">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>Überblick</span>
+    </button>
+    <div class="nav-label">Die drei Fragen</div>
+    <button class="nav-btn" data-tab="cves">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>Schwachstellen</span>
+      <span class="nav-tag">1</span>
+    </button>
+    <button class="nav-btn" data-tab="iocs">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>Indikator prüfen</span>
+      <span class="nav-tag">2</span>
+    </button>
+    <button class="nav-btn" data-tab="trend">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 15l4-4 3 3 6-6"/></svg>Entwicklung &amp; Zeitreise</span>
+      <span class="nav-tag">3</span>
+    </button>
+    <div class="nav-label">Verstehen</div>
+    <button class="nav-btn" data-tab="how">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>So funktioniert's</span>
+    </button>
+    <button class="nav-btn" data-tab="glossary">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14zM4 19.5A2.5 2.5 0 006.5 22H20v-5"/></svg>Glossar</span>
+    </button>
+    <button class="nav-btn" data-tab="api">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>REST-API</span>
+      <span class="nav-tag">v1</span>
+    </button>
+  </nav>
+
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <span id="health-status" style="display:inline-flex;align-items:center;gap:6px"><span class="dot pulse c-muted"></span>Prüfe API …</span>
+      <button class="help" data-help="health">?</button>
+    </div>
+    <div class="foot-row"><span>Daten: NVD · KEV · EPSS · ThreatFox</span></div>
+  </div>
+</aside>
+
+<!-- ================= Hauptbereich ================= -->
+<div class="main">
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;min-width:0">
+      <button class="btn btn-sm menu-btn" id="menu-btn" aria-label="Menü öffnen">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div><span class="topbar-title" id="topbar-title">Überblick</span><span class="topbar-crumb">/ Threat-Intelligence-Plattform</span></div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-sm" id="reload-btn" title="Daten neu laden">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.58m15.36 2A8 8 0 004.58 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.36-2m15.36 2H15"/></svg>
+        Neu laden
+      </button>
+      <a class="btn btn-sm" href="swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a>
+    </div>
+  </header>
+
+  <main class="content">
+
+    <!-- ============ 1. ÜBERBLICK ============ -->
+    <section class="panel active" id="tab-overview" data-title="Überblick">
+      <div class="page-head">
+        <div>
+          <h1>Überblick</h1>
+          <p>ThreatLake sammelt öffentliche Sicherheitsdaten aus vier Quellen, speichert sie mit Verlauf und beantwortet damit drei Fragen. Klicke auf ein <button class="help" data-help="helpbutton">?</button>, um einen Begriff erklärt zu bekommen.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-4">
+        <div class="card">
+          <div class="kpi-label">Erfasste CVEs <button class="help" data-help="cve">?</button></div>
+          <div class="kpi-value" id="kpi-cves">–</div>
+          <div class="kpi-sub" id="kpi-cves-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Aktiv ausgenutzt <button class="help" data-help="kev">?</button></div>
+          <div class="kpi-value c-amber" id="kpi-kev">–</div>
+          <div class="kpi-sub" id="kpi-kev-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Bekannte Indikatoren <button class="help" data-help="ioc">?</button></div>
+          <div class="kpi-value c-cyan" id="kpi-iocs">–</div>
+          <div class="kpi-sub" id="kpi-iocs-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Letzte Aktualisierung <button class="help" data-help="ingest">?</button></div>
+          <div class="kpi-value c-green" style="font-size:18px;margin-top:16px" id="kpi-last">–</div>
+          <div class="kpi-sub" id="kpi-last-sub">&nbsp;</div>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <button class="question" data-goto="cves" style="text-align:left;cursor:pointer">
+          <span class="question-badge">1</span>
+          <span><span class="question-text">Welche ausgenutzten Lücken betreffen Hersteller X?</span><br><span class="question-sub">Sortiert nach Angriffswahrscheinlichkeit (EPSS)</span></span>
+        </button>
+        <button class="question" data-goto="iocs" style="text-align:left;cursor:pointer">
+          <span class="question-badge">2</span>
+          <span><span class="question-text">Ist diese IP, Domain oder dieser Hash bekannt?</span><br><span class="question-sub">Und zu welcher Malware gehört er?</span></span>
+        </button>
+        <button class="question" data-goto="trend" style="text-align:left;cursor:pointer">
+          <span class="question-badge">3</span>
+          <span><span class="question-text">Wie entwickeln sich kritische CVEs pro Monat?</span><br><span class="question-sub">Auch mit dem Datenstand von vor 30 Tagen</span></span>
+        </button>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div><h2 style="display:flex;gap:6px;align-items:center">Kritische CVEs pro Monat <button class="help" data-help="chart-month">?</button></h2><p>Letzte 12 Monate, aus dem Data Lake</p></div>
+            <span class="badge sev-CRITICAL">CRITICAL</span>
+          </div>
+          <div id="ov-month-chart" class="bars"><div class="loading" style="width:100%"><span class="spinner"></span>Lade …</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 style="display:flex;gap:6px;align-items:center">Top-Hersteller in der KEV-Liste <button class="help" data-help="chart-vendors">?</button></h2><p>Klick auf einen Hersteller zeigt seine ausgenutzten Lücken</p></div>
+            <div class="legend"><span><i style="background:var(--red)"></i>Ransomware</span><span><i style="background:var(--amber)"></i>KEV</span></div>
+          </div>
+          <div id="ov-vendors" class="hbars"><div class="loading"><span class="spinner"></span>Lade …</div></div>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card flush">
+          <div class="card-head" style="padding:20px 20px 0">
+            <div><h2 style="display:flex;gap:6px;align-items:center">Datenquellen <button class="help" data-help="sources">?</button></h2><p>Letzter Abruf je Quelle (<code>make ingest</code>)</p></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Quelle</th><th>Zuletzt</th><th>Datensätze</th><th><span class="th-inner">Status <button class="help" data-help="run-status">?</button></span></th></tr></thead>
+              <tbody id="ov-sources"><tr><td colspan="4" class="loading"><span class="spinner"></span>Lade …</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 style="display:flex;gap:6px;align-items:center">Häufigste Malware-Familien <button class="help" data-help="malware-family">?</button></h2><p>Nach Anzahl Indikatoren aus ThreatFox</p></div>
+          </div>
+          <div id="ov-families" class="hbars"><div class="loading"><span class="spinner"></span>Lade …</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 2. SCHWACHSTELLEN ============ -->
+    <section class="panel" id="tab-cves" data-title="Schwachstellen">
+      <div class="page-head">
+        <div>
+          <h1>Schwachstellen</h1>
+          <p>Sicherheitslücken aus der NVD, angereichert mit dem KEV-Status der CISA und der EPSS-Wahrscheinlichkeit. Klick auf eine Zeile öffnet alle Details.</p>
+        </div>
+        <div class="segmented" role="tablist" id="cve-mode">
+          <button class="active" data-mode="exploited">Ausgenutzt je Hersteller</button>
+          <button data-mode="filter">Alle filtern</button>
+          <button data-mode="text">Textsuche</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <span class="question-badge">1</span>
+        <div><div class="question-text" id="cve-mode-q">Welche aktiv ausgenutzten Schwachstellen betreffen Hersteller X, sortiert nach Ausnutzungswahrscheinlichkeit?</div>
+        <div class="question-sub" id="cve-mode-sub">Zeigt nur Lücken, die laut CISA wirklich angegriffen werden. Die gefährlichste steht oben.</div></div>
+      </div>
+
+      <form class="card toolbar" id="cve-form" autocomplete="off">
+        <div class="field grow" data-modes="exploited filter">
+          <label for="cve-vendor">Hersteller <button type="button" class="help" data-help="vendor">?</button></label>
+          <input type="text" id="cve-vendor" placeholder="z. B. Microsoft, Cisco, Fortinet" list="vendor-list">
+          <datalist id="vendor-list"></datalist>
+        </div>
+        <div class="field grow" data-modes="text" hidden>
+          <label for="cve-q">Suchbegriff <button type="button" class="help" data-help="fulltext">?</button></label>
+          <input type="search" id="cve-q" placeholder="z. B. remote code execution outlook">
+        </div>
+        <div class="field" data-modes="filter">
+          <label for="cve-sev">Schweregrad <button type="button" class="help" data-help="severity">?</button></label>
+          <select id="cve-sev"><option value="">Alle</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+        </div>
+        <div class="field" data-modes="filter" style="min-width:170px">
+          <label for="cve-epss">Min. EPSS: <span class="mono c-cyan" id="cve-epss-val">0 %</span> <button type="button" class="help" data-help="epss">?</button></label>
+          <input type="range" id="cve-epss" min="0" max="1" step="0.05" value="0">
+        </div>
+        <div class="field" data-modes="filter">
+          <label for="cve-sort">Sortierung <button type="button" class="help" data-help="sort">?</button></label>
+          <select id="cve-sort"><option value="EPSS">EPSS (Angriffsrisiko)</option><option value="CVSS">CVSS (Schwere)</option><option value="PUBLISHED">Neueste zuerst</option><option value="KEV_ADDED">Zuletzt in KEV</option></select>
+        </div>
+        <div class="field" data-modes="filter text">
+          <span class="field-label">&nbsp;</span>
+          <label class="check"><input type="checkbox" id="cve-kev"> <span class="c-amber">Nur KEV</span> <button type="button" class="help" data-help="kev">?</button></label>
+        </div>
+        <div class="field" style="min-width:0">
+          <span class="field-label">&nbsp;</span>
+          <button class="btn btn-primary" type="submit">Suchen</button>
+        </div>
+        <div class="chips" style="flex-basis:100%" data-modes="exploited filter">
+          <span class="chips-label">Beispiele:</span>
+          <button type="button" class="chip" data-vendor="Microsoft">Microsoft</button>
+          <button type="button" class="chip" data-vendor="Cisco">Cisco</button>
+          <button type="button" class="chip" data-vendor="Fortinet">Fortinet</button>
+          <button type="button" class="chip" data-vendor="Ivanti">Ivanti</button>
+          <button type="button" class="chip" data-vendor="Apple">Apple</button>
+        </div>
+        <div class="chips" style="flex-basis:100%" data-modes="text" hidden>
+          <span class="chips-label">Beispiele:</span>
+          <button type="button" class="chip" data-q="remote code execution outlook">remote code execution outlook</button>
+          <button type="button" class="chip" data-q="vpn authentication bypass">vpn authentication bypass</button>
+          <button type="button" class="chip" data-q="sql injection wordpress">sql injection wordpress</button>
+        </div>
+      </form>
+
+      <div class="card flush">
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th><span class="th-inner">CVE <button class="help" data-help="cve">?</button></span></th>
+              <th><span class="th-inner">Schwere <button class="help" data-help="severity">?</button></span></th>
+              <th><span class="th-inner">CVSS <button class="help" data-help="cvss">?</button></span></th>
+              <th><span class="th-inner">EPSS <button class="help" data-help="epss">?</button></span></th>
+              <th><span class="th-inner">Kennzeichen <button class="help" data-help="flags">?</button></span></th>
+              <th><span class="th-inner">Veröffentlicht <button class="help" data-help="published">?</button></span></th>
+            </tr></thead>
+            <tbody id="cve-body"><tr><td colspan="6" class="empty">Gib einen Hersteller ein oder klick auf ein Beispiel.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="table-foot" id="cve-foot" hidden>
+          <span id="cve-count"></span>
+          <span style="display:flex;gap:8px">
+            <button class="btn btn-sm" id="cve-prev">← Zurück</button>
+            <button class="btn btn-sm" id="cve-next">Weiter →</button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 3. INDIKATOR PRÜFEN ============ -->
+    <section class="panel" id="tab-iocs" data-title="Indikator prüfen">
+      <div class="page-head">
+        <div>
+          <h1>Indikator prüfen</h1>
+          <p>Prüft eine IP-Adresse, Domain, URL oder einen Datei-Hash gegen die Indikatoren von abuse.ch ThreatFox.</p>
+        </div>
+        <div class="segmented" id="ioc-mode">
+          <button class="active" data-mode="lookup">Exakt prüfen</button>
+          <button data-mode="search">Unscharf suchen</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <span class="question-badge">2</span>
+        <div><div class="question-text" id="ioc-mode-q">Ist diese IP, Domain oder dieser Datei-Hash als Indikator bekannt, und zu welcher Malware-Familie gehört er?</div>
+        <div class="question-sub" id="ioc-mode-sub">Exakter Abgleich. Eine IP findet auch Einträge mit Port, eine Domain auch URLs auf dieser Domain.</div></div>
+      </div>
+
+      <form class="card toolbar" id="ioc-form" autocomplete="off">
+        <div class="field grow">
+          <label for="ioc-input"><span id="ioc-input-label">Wert</span> <button type="button" class="help" data-help="ioc-types">?</button></label>
+          <input type="text" id="ioc-input" placeholder="IP, Domain, URL oder Hash – z. B. 8.211.189.199">
+        </div>
+        <div class="field" style="min-width:0">
+          <span class="field-label">&nbsp;</span>
+          <button class="btn btn-primary" type="submit">Prüfen</button>
+        </div>
+        <div class="chips" style="flex-basis:100%">
+          <span class="chips-label">Beispiele:</span>
+          <span id="ioc-chips"></span>
+          <button type="button" class="help" data-help="defang" style="margin-left:4px">?</button>
+          <span class="hint">Entschärfte Schreibweisen wie <code>evil[.]com</code> oder <code>hxxp://</code> sind erlaubt.</span>
+        </div>
+      </form>
+
+      <div id="ioc-result"><div class="card empty">Gib einen Wert ein oder klick auf ein Beispiel.</div></div>
+    </section>
+
+    <!-- ============ 4. ENTWICKLUNG & ZEITREISE ============ -->
+    <section class="panel" id="tab-trend" data-title="Entwicklung &amp; Zeitreise">
+      <div class="page-head">
+        <div>
+          <h1>Entwicklung &amp; Zeitreise</h1>
+          <p>Zählt die CVEs pro Monat aus dem Data Lake. Mit „Datenstand vom“ siehst du, wie die Zahlen an einem früheren Tag aussahen.</p>
+        </div>
+      </div>
+
+      <div class="question">
+        <span class="question-badge">3</span>
+        <div><div class="question-text">Wie hat sich die Zahl kritischer CVEs pro Monat entwickelt, und wie sah der Datenstand vor 30 Tagen aus?</div>
+        <div class="question-sub">Rote Balken zeigen den heutigen Stand, graue den gewählten früheren Stand.</div></div>
+      </div>
+
+      <form class="card toolbar" id="trend-form">
+        <div class="field">
+          <label for="trend-sev">Schweregrad <button type="button" class="help" data-help="severity">?</button></label>
+          <select id="trend-sev"><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option><option value="">Alle zusammen</option></select>
+        </div>
+        <div class="field">
+          <label for="trend-from">Von Monat</label>
+          <input type="date" id="trend-from">
+        </div>
+        <div class="field">
+          <label for="trend-to">Bis Monat</label>
+          <input type="date" id="trend-to">
+        </div>
+        <div class="field">
+          <label for="trend-asof">Vergleich mit Datenstand vom <button type="button" class="help" data-help="asof">?</button></label>
+          <input type="date" id="trend-asof">
+        </div>
+        <div class="field" style="min-width:0">
+          <span class="field-label">&nbsp;</span>
+          <button class="btn btn-primary" type="submit">Anzeigen</button>
+        </div>
+        <div class="chips" style="flex-basis:100%">
+          <span class="chips-label">Schnellwahl Vergleich:</span>
+          <button type="button" class="chip" data-asof-days="0">kein Vergleich</button>
+          <button type="button" class="chip" data-asof-days="7">vor 7 Tagen</button>
+          <button type="button" class="chip" data-asof-days="30">vor 30 Tagen</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h2 style="display:flex;gap:6px;align-items:center">CVEs pro Monat <button class="help" data-help="chart-month">?</button></h2><p id="trend-caption">&nbsp;</p></div>
+          <div class="legend"><span><i style="background:var(--red)"></i>Heute</span><span id="trend-legend-then" hidden><i style="background:rgba(139,155,176,.6)"></i>Früherer Stand</span></div>
+        </div>
+        <div id="trend-chart" class="bars" style="height:280px"></div>
+        <div class="note info" style="margin-top:16px">
+          <span>ℹ︎</span>
+          <span>Dass die letzten Monate niedriger aussehen, ist normal: Die NVD bewertet neue Lücken oft erst Wochen später. <button class="help" data-help="nvd-lag">?</button></span>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card flush">
+          <div class="table-wrap scroll">
+            <table>
+              <thead><tr><th>Monat</th><th>Heute</th><th id="trend-th-then">Früher</th><th><span class="th-inner">Differenz <button class="help" data-help="diff">?</button></span></th></tr></thead>
+              <tbody id="trend-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="card-head" style="padding:20px 20px 0">
+            <div><h2 style="display:flex;gap:6px;align-items:center">Gespeicherte Datenstände <button class="help" data-help="snapshot">?</button></h2><p>Jeder Lauf von <code>make ingest</code> erzeugt einen neuen Stand. Klick übernimmt das Datum.</p></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Zeitpunkt (deine Zeit)</th><th><span class="th-inner">Vorgang <button class="help" data-help="snapshot-op">?</button></span></th><th>Snapshot-ID</th></tr></thead>
+              <tbody id="snap-body"><tr><td colspan="3" class="loading"><span class="spinner"></span>Lade …</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 5. SO FUNKTIONIERT'S ============ -->
+    <section class="panel" id="tab-how" data-title="So funktioniert's">
+      <div class="page-head">
+        <div>
+          <h1>So funktioniert ThreatLake</h1>
+          <p>Vom Abruf der Daten bis zur Antwort auf dieser Seite. Alles läuft auf deinem eigenen Rechner in Docker.</p>
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step"><strong>Sammeln</strong> <button class="help" data-help="collector">?</button><p>Python-Collector holen Daten von NVD, CISA KEV, FIRST EPSS und ThreatFox.</p></div>
+        <div class="step"><strong>Speichern</strong> <button class="help" data-help="datalake">?</button><p>Rohdaten landen unverändert im Data Lake, aktuelle Werte zusätzlich in PostgreSQL.</p></div>
+        <div class="step"><strong>Aufbereiten</strong> <button class="help" data-help="medallion">?</button><p>Trino baut daraus bereinigte Tabellen und fertige Auswertungen.</p></div>
+        <div class="step"><strong>Abfragen</strong> <button class="help" data-help="restapi">?</button><p>Die Java-API beantwortet Anfragen dieser Seite und anderer Programme.</p></div>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="layer" style="border-color:rgba(245,158,11,.35)">
+          <div class="layer-title c-amber">1 · Bronze <button class="help" data-help="bronze">?</button></div>
+          <code>bronze.raw_records</code>
+          <p>Unveränderte Rohdaten aller Quellen, so wie sie geliefert wurden.</p>
+        </div>
+        <div class="layer" style="border-color:rgba(56,189,248,.35)">
+          <div class="layer-title c-cyan">2 · Silver <button class="help" data-help="silver">?</button></div>
+          <code>silver.cve · kev · epss · ioc</code>
+          <p>Bereinigt, mit festen Datentypen und ohne Doppelte.</p>
+        </div>
+        <div class="layer" style="border-color:rgba(16,185,129,.35)">
+          <div class="layer-title c-green">3 · Gold <button class="help" data-help="gold">?</button></div>
+          <code>gold.cves_per_month</code>
+          <p>Fertige Auswertungen für Diagramme und Statistik.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><h2>Die Bausteine</h2><p>Klick auf ein Fragezeichen für die Erklärung</p></div></div>
+        <dl class="dl">
+          <dt>PostgreSQL <button class="help" data-help="postgres">?</button></dt><dd>Aktueller Stand für schnelle Abfragen (Fragen 1 und 2)</dd>
+          <dt>Apache Iceberg <button class="help" data-help="iceberg">?</button></dt><dd>Tabellenformat des Data Lake mit Verlauf (Time Travel)</dd>
+          <dt>SeaweedFS <button class="help" data-help="seaweedfs">?</button></dt><dd>Dateispeicher, in dem die Lake-Dateien liegen</dd>
+          <dt>Lakekeeper <button class="help" data-help="lakekeeper">?</button></dt><dd>Katalog: weiß, welche Tabellen es im Lake gibt</dd>
+          <dt>Trino <button class="help" data-help="trino">?</button></dt><dd>SQL-Engine für Auswertungen im Lake (Frage 3)</dd>
+          <dt>OpenSearch <button class="help" data-help="opensearch">?</button></dt><dd>Suchmaschine für die Volltext- und unscharfe Suche</dd>
+          <dt>Spring-Boot-API <button class="help" data-help="restapi">?</button></dt><dd>Liefert alle Daten dieser Seite unter <code>/api/v1</code></dd>
+        </dl>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><h2>Wichtige Befehle</h2><p>Im Terminal im Repo-Ordner ausführen</p></div></div>
+        <dl class="dl">
+          <dt><code>make up</code></dt><dd>Startet alle Dienste. Danach ist diese Seite unter <code>http://localhost:8080</code> erreichbar.</dd>
+          <dt><code>make ingest</code></dt><dd>Holt die neuesten Daten und erzeugt einen neuen Datenstand im Lake.</dd>
+          <dt><code>make nvd-full</code></dt><dd>Lädt einmalig alle CVEs der NVD (dauert mit API-Key etwa 15 Minuten).</dd>
+          <dt><code>make down</code></dt><dd>Stoppt alles. Die Daten bleiben erhalten.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ============ 6. GLOSSAR ============ -->
+    <section class="panel" id="tab-glossary" data-title="Glossar">
+      <div class="page-head">
+        <div>
+          <h1>Glossar</h1>
+          <p>Alle Begriffe, die hinter den Fragezeichen stecken, an einem Ort.</p>
+        </div>
+        <div class="field" style="min-width:260px">
+          <input type="search" id="gloss-filter" placeholder="Begriff suchen, z. B. EPSS">
+        </div>
+      </div>
+      <div class="glossary" id="glossary"></div>
+    </section>
+
+    <!-- ============ 7. API ============ -->
+    <section class="panel" id="tab-api" data-title="REST-API">
+      <div class="page-head">
+        <div>
+          <h1>REST-API</h1>
+          <p>Diese Seite nutzt dieselbe API, die auch andere Programme abfragen können. Jede Adresse liefert JSON.</p>
+        </div>
+        <a class="btn btn-primary" href="swagger-ui.html" target="_blank" rel="noopener">Swagger UI öffnen</a>
+      </div>
+      <div class="note info"><span>ℹ︎</span><span>In der Swagger UI klappst du einen Endpunkt auf, klickst <b>Try it out</b>, füllst die Felder unter <b>Parameters</b> aus und drückst <b>Execute</b>. <button class="help" data-help="swagger">?</button></span></div>
+      <div class="card flush" id="api-list"></div>
+      <div class="card">
+        <div class="card-head"><div><h2 style="display:flex;gap:6px;align-items:center">Antwort-Codes <button class="help" data-help="http-status">?</button></h2></div></div>
+        <dl class="dl">
+          <dt><span class="badge b-ok">200</span></dt><dd>Alles in Ordnung, die Antwort enthält die Daten.</dd>
+          <dt><span class="badge b-neutral">400</span></dt><dd>Die Eingabe ist ungültig, z. B. ein falsches Datumsformat.</dd>
+          <dt><span class="badge b-neutral">404</span></dt><dd>Nicht gefunden, z. B. eine CVE-Nummer, die es nicht gibt.</dd>
+          <dt><span class="badge b-failed">503</span></dt><dd>Ein Dienst im Hintergrund (Lake oder Suche) läuft gerade nicht.</dd>
+        </dl>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- CVE-Detail -->
+<div class="backdrop" id="backdrop" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="drawer-title">
+  <div class="drawer-head">
+    <h2 id="drawer-title" class="mono">CVE</h2>
+    <button class="btn btn-sm" id="drawer-close" aria-label="Schließen">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- Erklär-Popover -->
+<div class="popover" id="popover" role="dialog" hidden>
+  <div class="popover-head">
+    <div class="popover-title" id="popover-title"></div>
+    <button class="popover-close" id="popover-close" aria-label="Erklärung schließen">×</button>
+  </div>
+  <div class="popover-body" id="popover-body"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/help.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -18,7 +18,8 @@ public class StatsRepository {
 
     public record MonthStat(LocalDate month, String cvssSeverity, long cves) { }
 
-    public record Snapshot(long snapshotId, OffsetDateTime committedAt, String operation) { }
+    /** {@code snapshotId} als Text: 64-Bit-IDs verlieren in JavaScript sonst Stellen. */
+    public record Snapshot(String snapshotId, OffsetDateTime committedAt, String operation) { }
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
@@ -70,7 +71,7 @@ public class StatsRepository {
             return trino.jdbc().sql("""
                     SELECT snapshot_id, committed_at, operation
                     FROM lake.silver."cve$snapshots" ORDER BY committed_at DESC LIMIT 100""")
-                .query((rs, i) -> new Snapshot(rs.getLong(1),
+                .query((rs, i) -> new Snapshot(Long.toString(rs.getLong(1)),
                     rs.getObject(2, java.time.ZonedDateTime.class).toOffsetDateTime(), rs.getString(3)))
                 .list();
         } catch (DataAccessException e) {
