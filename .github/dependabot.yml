@@ -1,0 +1,24 @@
+# Wöchentliche Update-PRs für alle Abhängigkeiten. Gruppen halten die Zahl der PRs klein.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/collectors"
+    schedule: { interval: "weekly" }
+    groups:
+      python: { patterns: ["*"], update-types: ["minor", "patch"] }
+  - package-ecosystem: "maven"
+    directory: "/api"
+    schedule: { interval: "weekly" }
+    groups:
+      java: { patterns: ["*"], update-types: ["minor", "patch"] }
+  - package-ecosystem: "docker"
+    directories: ["/collectors", "/api"]
+    schedule: { interval: "weekly" }
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: "terraform"
+    directory: "/infra/terraform"
+    schedule: { interval: "monthly" }

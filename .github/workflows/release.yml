@@ -1,0 +1,31 @@
+# Ein Tag wie v1.0.0 erzeugt ein GitHub-Release mit Release Notes (aus den PR-Titeln)
+# und dem gepackten Helm-Chart. Die Images zum Tag baut parallel der Workflow "build".
+#   git tag -a v1.0.0 -m "ThreatLake 1.0" && git push origin v1.0.0
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Chart auf die Release-Version und die Images zum Tag stellen
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          sed -i "s|^  tag: .*|  tag: \"${VERSION}\"|" deploy/helm/threatlake/values.yaml
+          sed -i "s|ghcr.io/[a-z0-9_-]*/threatlake-|ghcr.io/${OWNER}/threatlake-|" deploy/helm/threatlake/values.yaml
+          helm lint deploy/helm/threatlake
+          helm package deploy/helm/threatlake --version "${VERSION}" --app-version "${GITHUB_REF_NAME}"
+      - name: Release anlegen
+        run: gh release create "$GITHUB_REF_NAME" threatlake-*.tgz --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
