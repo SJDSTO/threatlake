@@ -1,16 +1,27 @@
-# threatlake
+# ThreatLake
 
-[![ci](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml) [![build](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml) [![Lizenz](https://img.shields.io/badge/Lizenz-Apache--2.0-blue)](LICENSE)
+[![ci](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/ci.yml) [![build](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml/badge.svg)](https://github.com/SJDSTO/threatlake/actions/workflows/build.yml) [![Release](https://img.shields.io/github/v/release/SJDSTO/threatlake?label=Release)](https://github.com/SJDSTO/threatlake/releases) [![Lizenz](https://img.shields.io/badge/Lizenz-Apache--2.0-blue)](LICENSE)
 
-Threat-Intelligence-Datenplattform: sammelt Schwachstellen- und Bedrohungsdaten aus öffentlichen Quellen (NVD, CISA KEV, EPSS, abuse.ch ThreatFox), speichert sie geprüft und ohne Duplikate in PostgreSQL und historisiert in einem Data Lake auf Apache Iceberg und macht sie per REST-API und Volltextsuche abfragbar.
+Datenplattform für Bedrohungsinformationen: CVEs, aktiv ausgenutzte Schwachstellen,
+Ausnutzungswahrscheinlichkeit und Indikatoren an einem Ort, per REST-API, Volltextsuche und SQL abfragbar.
 
-ThreatLake beantwortet Fragen wie:
+ThreatLake sammelt öffentliche Sicherheitsdaten aus NVD, CISA KEV, FIRST EPSS und abuse.ch ThreatFox,
+speichert sie geprüft und ohne Duplikate in PostgreSQL, historisiert sie in einem Data Lake auf Apache Iceberg
+und macht sie über eine Weboberfläche, eine REST-API und OpenSearch durchsuchbar. Alles läuft lokal auf
+einem Rechner mit Docker, ohne Cloud-Konto und ohne laufende Kosten.
 
-- Welche aktiv ausgenutzten Schwachstellen betreffen Hersteller X, sortiert nach Ausnutzungswahrscheinlichkeit?
-- Ist diese IP, Domain oder dieser Datei-Hash als Indikator bekannt, und zu welcher Malware-Familie gehört er?
-- Wie hat sich die Zahl kritischer CVEs pro Monat entwickelt, und wie sah der Datenstand vor 30 Tagen aus?
+## Was es kann
 
-> Status: v0.2 – Collector, PostgreSQL, Iceberg-Lake mit Trino, OpenSearch und REST-API laufen lokal mit Docker Compose **oder** als Helm-Chart auf k3s (k3d auf dem Mac, Multipass-VM mit Ansible). GitHub Actions testet jeden Pull Request und veröffentlicht geprüfte Multi-Arch-Images in GHCR. Alles läuft lokal; ein Cloud-Server ist optional und kommt später.
+ThreatLake beantwortet drei Fragen, für die man sonst vier Webseiten und eine Tabellenkalkulation braucht:
+
+1. **Welche aktiv ausgenutzten Schwachstellen betreffen Hersteller X, sortiert nach Ausnutzungswahrscheinlichkeit?**
+   KEV sagt, *dass* eine Lücke ausgenutzt wird, EPSS, *wie wahrscheinlich* es in den nächsten 30 Tagen ist.
+2. **Ist diese IP, Domain oder dieser Datei-Hash als Indikator bekannt, und zu welcher Malware-Familie gehört er?**
+   Eine IP trifft auch `IP:Port`, eine Domain auch URLs darauf, und die Suche verzeiht Tippfehler („lokbit“ findet LockBit).
+3. **Wie hat sich die Zahl kritischer CVEs pro Monat entwickelt, und wie sah der Datenstand vor 30 Tagen aus?**
+   Iceberg Time Travel zeigt, was ThreatLake an einem früheren Tag wusste.
+
+![Überblick der Weboberfläche](docs/img/ueberblick.png)
 
 ## Architektur
 
@@ -20,13 +31,22 @@ flowchart LR
   C --> P[(PostgreSQL)]
   C --> B[(Iceberg bronze)] --> S[(silver / gold)]
   P --> O[(OpenSearch)]
-  P --> A[REST-API]
+  P --> A[REST-API + Weboberfläche]
   O --> A
   S --> T[Trino] --> A
+  A --> U[Nutzer]
 ```
 
-- Überblick und Datenfluss: [docs/architecture.md](docs/architecture.md)
-- Architekturentscheidungen: [docs/adr/](docs/adr/)
+Python-Collector holen die Daten aus vier öffentlichen Quellen, prüfen jeden Datensatz und schreiben ihn
+zweimal: aktuell und ohne Duplikate nach PostgreSQL und unverändert als Rohdaten in die Bronze-Schicht des
+Iceberg-Lakes. Trino baut daraus bereinigte Silver- und auswertbare Gold-Tabellen; jeder Lauf ist ein
+Snapshot, zu dem man zurückspringen kann. Ein Indexer überträgt CVEs und Indikatoren nach OpenSearch für die
+unscharfe Volltextsuche. Eine Spring-Boot-API beantwortet die Fragen aus der jeweils passenden Quelle:
+schnelle Abfragen aus PostgreSQL, Suche aus OpenSearch, Statistik und Zeitreise aus Trino. Dieselben
+Container laufen mit Docker Compose oder als Helm-Chart auf k3s.
+
+Mehr dazu in [docs/architecture.md](docs/architecture.md) und, in einfachen Worten, in
+[docs/komponenten.md](docs/komponenten.md).
 
 | Ordner | Inhalt |
 |---|---|
@@ -46,6 +66,7 @@ flowchart LR
 Voraussetzungen: Docker mit Compose, [uv](https://docs.astral.sh/uv/), rund 8 GB freier Arbeitsspeicher für Docker. Für die Tests der API zusätzlich Java 25.
 
 ```bash
+git clone https://github.com/SJDSTO/threatlake.git && cd threatlake
 make env       # legt .env mit Zufallswerten an
 #   danach in .env eintragen: NVD_API_KEY und ABUSECH_AUTH_KEY (beide kostenlos, siehe unten)
 make up        # startet PostgreSQL, SeaweedFS, Lakekeeper, Trino, OpenSearch und die API, richtet den Lake ein
@@ -64,9 +85,69 @@ Danach:
 
 Die Collector laufen auch als Container: `docker compose -f deploy/compose/docker-compose.yml --env-file .env run --rm collectors run all`.
 
-## Kubernetes, CI/CD und Automatisierung
+Bei Problemen hilft das [Runbook](docs/runbook.md).
 
-Was die Bausteine tun und warum es sie gibt, erklärt [docs/komponenten.md](docs/komponenten.md) in einfachen Worten.
+## Beispiele
+
+### Die drei Fragen per REST-API
+
+```bash
+# 1) Aktiv ausgenutzte Schwachstellen eines Herstellers, nach EPSS sortiert
+curl -s 'localhost:8080/api/v1/vendors/Microsoft/exploited?size=10'
+
+# 2) Ist dieser Indikator bekannt? Eine IP trifft auch IP:Port, eine Domain auch URLs darauf.
+curl -s 'localhost:8080/api/v1/iocs/lookup?value=203.0.113.45'
+curl -s 'localhost:8080/api/v1/iocs/search?q=lokbit'          # unscharf: findet LockBit
+
+# 3) Kritische CVEs pro Monat – heute und mit dem Datenstand vor 30 Tagen (Iceberg Time Travel)
+curl -s 'localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL'
+curl -s "localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL&asOf=$(date -u -v-30d +%F)"   # macOS
+curl -s "localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL&asOf=$(date -u -d '-30 days' +%F)"  # Linux
+```
+
+Weitere Endpunkte: `GET /api/v1/overview` (Kennzahlen für die Weboberfläche), `GET /api/v1/cves` (Filter `vendor`, `severity`, `kev`, `minEpss`, `sort`), `GET /api/v1/cves/{id}`, `GET /api/v1/cves/{id}/epss-history`, `GET /api/v1/cves/search?q=`, `GET /api/v1/stats/lake-snapshots`, `GET /api/v1/admin/ingest-runs` (nur mit Header `X-API-Key`). Fehler kommen einheitlich als Problem Details (RFC 9457). Indikatoren gibt die API entschärft aus (`hxxp://`, `[.]`).
+
+Weitere Endpunkte: `GET /api/v1/overview` (Kennzahlen für die Weboberfläche), `GET /api/v1/cves` (Filter `vendor`, `severity`, `kev`, `minEpss`, `sort`), `GET /api/v1/cves/{id}`, `GET /api/v1/cves/{id}/epss-history`, `GET /api/v1/cves/search?q=`, `GET /api/v1/stats/lake-snapshots`, `GET /api/v1/admin/ingest-runs` (nur mit Header `X-API-Key`). Fehler kommen einheitlich als Problem Details (RFC 9457). Indikatoren gibt die API entschärft aus (`hxxp://`, `[.]`).
+
+### SQL in PostgreSQL
+
+„Top 10 der ausgenutzten CVEs nach EPSS“:
+
+```sql
+SELECT k.cve_id, k.vendor, k.product, c.cvss_score, e.score AS epss, k.date_added
+FROM kev k
+JOIN cve c USING (cve_id)
+JOIN epss_latest e USING (cve_id)
+ORDER BY e.score DESC
+LIMIT 10;
+```
+
+### Trino und Time Travel im Lake
+
+```bash
+make trino     # öffnet die Trino-CLI mit dem Katalog "lake"
+```
+
+```sql
+-- Welche Datenstände (Snapshots) gibt es?
+SELECT snapshot_id, committed_at, operation
+FROM lake.silver."cve$snapshots"
+ORDER BY committed_at DESC;
+
+-- Kritische CVEs pro Monat, wie ThreatLake sie vor 30 Tagen kannte
+SELECT CAST(date_trunc('month', published) AS date) AS month, count(*) AS cves
+FROM lake.silver.cve FOR TIMESTAMP AS OF current_timestamp - INTERVAL '30' DAY
+WHERE cvss_severity = 'CRITICAL'
+GROUP BY 1 ORDER BY 1 DESC;
+```
+
+Weitere Abfragen: [lake/queries/examples.sql](lake/queries/examples.sql) und
+[lake/queries/time_travel.sql](lake/queries/time_travel.sql).
+
+## Betrieb auf Kubernetes und einem Server
+
+ThreatLake läuft bewusst lokal (ADR-007). Für den Betrieb wie in Produktion gibt es zwei Wege, beide ohne
+Cloud-Konto: k3s in Docker auf dem Mac und eine Ubuntu-VM, die Ansible wie einen echten Server einrichtet.
 
 ```bash
 # Kubernetes lokal (k3s in Docker), Voraussetzung: brew install k3d helm kubectl
@@ -87,35 +168,32 @@ make vm-up && make vm-images && make ansible
 | Workflows, GHCR, Releases | [docs/ci-cd.md](docs/ci-cd.md) |
 | Betrieb und Fehlersuche | [docs/runbook.md](docs/runbook.md) |
 
-## Die drei Fragen per API
+Jeder Push auf `main` baut geprüfte Multi-Arch-Images (`ghcr.io/sjdsto/threatlake-api` und
+`-collectors`), jeder Tag `v*` zusätzlich ein GitHub-Release mit gepacktem Helm-Chart.
+Ein eigener Server ist vorbereitet (`infra/terraform/`, optional), wird für den Betrieb aber nicht gebraucht.
 
-```bash
-# 1) Aktiv ausgenutzte Schwachstellen eines Herstellers, nach EPSS sortiert
-curl -s 'localhost:8080/api/v1/vendors/Microsoft/exploited?size=10'
+## Sicherheit
 
-# 2) Ist dieser Indikator bekannt? Eine IP trifft auch IP:Port, eine Domain auch URLs darauf.
-curl -s 'localhost:8080/api/v1/iocs/lookup?value=203.0.113.45'
-curl -s 'localhost:8080/api/v1/iocs/search?q=lokbit'          # unscharf: findet LockBit
+ThreatLake speichert feindliche Daten und hält Zugangsdaten zu vier Diensten. Das
+[Sicherheitskonzept](docs/security.md) ordnet jeder STRIDE-Kategorie eine konkrete Maßnahme zu, etwa
+API-Key mit Vergleich in konstanter Zeit, nur an `127.0.0.1` gebundene Ports, NetworkPolicies, Container
+ohne root mit schreibgeschütztem Dateisystem, Trivy und auf Commit-SHA gepinnte Actions.
+Sicherheitslücken bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
 
-# 3) Kritische CVEs pro Monat – heute und mit dem Datenstand vor 30 Tagen (Iceberg Time Travel)
-curl -s 'localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL'
-curl -s "localhost:8080/api/v1/stats/cves-per-month?severity=CRITICAL&asOf=$(date -u -d '-30 days' +%F)"
-```
+## Entscheidungen
 
-Weitere Endpunkte: `GET /api/v1/overview` (Kennzahlen für die Weboberfläche), `GET /api/v1/cves` (Filter `vendor`, `severity`, `kev`, `minEpss`, `sort`), `GET /api/v1/cves/{id}`, `GET /api/v1/cves/{id}/epss-history`, `GET /api/v1/cves/search?q=`, `GET /api/v1/stats/lake-snapshots`, `GET /api/v1/admin/ingest-runs` (nur mit Header `X-API-Key`). Fehler kommen einheitlich als Problem Details (RFC 9457). Indikatoren gibt die API entschärft aus (`hxxp://`, `[.]`).
-
-Beispiel für SQL direkt in PostgreSQL, „Top 10 der ausgenutzten CVEs nach EPSS“:
-
-```sql
-SELECT k.cve_id, k.vendor, k.product, c.cvss_score, e.score AS epss, k.date_added
-FROM kev k
-JOIN cve c USING (cve_id)
-JOIN epss_latest e USING (cve_id)
-ORDER BY e.score DESC
-LIMIT 10;
-```
-
-Weitere Lake-Abfragen stehen in [lake/queries/examples.sql](lake/queries/examples.sql) und [lake/queries/time_travel.sql](lake/queries/time_travel.sql).
+| ADR | Entscheidung in einem Satz |
+|---|---|
+| [001](docs/adr/001-iceberg-als-lake-format.md) | Apache Iceberg als Tabellenformat, weil es Time Travel und Schema-Evolution ohne Spark bietet. |
+| [002](docs/adr/002-lakekeeper-und-time-travel.md) | Lakekeeper als REST-Katalog; Time Travel auf der Silver-Schicht, damit Datenstände vergleichbar bleiben. |
+| [003](docs/adr/003-postgresql-und-opensearch.md) | PostgreSQL für exakte, schnelle Abfragen und OpenSearch für unscharfe Volltextsuche nebeneinander. |
+| [004](docs/adr/004-jdbcclient-statt-jpa.md) | JdbcClient statt JPA in der API, weil die Abfragen SQL-lastig und rein lesend sind. |
+| [005](docs/adr/005-k3s-statt-verwaltetem-kubernetes.md) | k3s statt EKS/AKS/GKE: lokal ohne Kosten, später auf einem einzelnen eigenen Server. |
+| [006](docs/adr/006-eigene-templates-statt-operatoren.md) | Eigene Helm-Templates statt Operatoren und fremder Sub-Charts, damit alles nachvollziehbar bleibt. |
+| [007](docs/adr/007-lokal-zuerst.md) | Lokal zuerst: Multipass-VM mit Ansible statt Cloud-Server. |
+| [008](docs/adr/008-seaweedfs-statt-minio.md) | SeaweedFS statt MinIO als S3-Speicher, wegen Lizenz und Zukunft der freien Version. |
+| [009](docs/adr/009-geheimnisse.md) | Geheimnisse nie im Repo: `.env` lokal, Kubernetes-Secret mit Zufallswerten oder `existingSecret`. |
+| [010](docs/adr/010-monorepo.md) | Ein Repo für alle Bausteine, damit eine Änderung ein Pull Request und eine Version ist. |
 
 ## Entwicklung
 
@@ -139,10 +217,11 @@ ThreatLake verarbeitet nur öffentlich publizierte Daten und führt keine aktive
 
 EPSS wird zunächst für alle KEV-Einträge und für CVEs der letzten 12 Monate mit CVSS ab 7 geholt (einstellbar über `EPSS_RECENT_MONTHS` und `EPSS_MIN_CVSS`).
 
-## Roadmap
+## Versionen
 
-Phasen und Aufgaben stehen als Issues mit den Labels `phase-0` bis `phase-8` im Repo. Phasen 0 bis 7 sind umgesetzt; der Cloud-Server aus Phase 7 ist bewusst optional (ADR-007). Nächster Schritt: Dokumentation und Release v1.0.0 (Phase 8), danach eigener Server.
+Änderungen stehen im [CHANGELOG](CHANGELOG.md), Downloads und Helm-Chart unter
+[Releases](https://github.com/SJDSTO/threatlake/releases). ThreatLake folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## Lizenz
 
-Apache-2.0, siehe [LICENSE](LICENSE).
+Apache-2.0, siehe [LICENSE](LICENSE). This product uses the NVD API but is not endorsed or certified by the NVD.
