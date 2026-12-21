@@ -29,6 +29,6 @@ Erstes stabiles Release. ThreatLake läuft vollständig lokal mit Docker Compose
 
 ### Dokumentation
 - README mit Schnellstart, Beispielen und Entscheidungen; Sicherheitskonzept mit STRIDE-Bedrohungsmodell
-  (`docs/security.md`), `SECURITY.md`, ADR-008 bis ADR-010, Drehbuch für das Demo-Video
+  (`docs/security.md`), `SECURITY.md` und ADR-008 bis ADR-010
 
 [1.0.0]: https://github.com/SJDSTO/threatlake/releases/tag/v1.0.0
