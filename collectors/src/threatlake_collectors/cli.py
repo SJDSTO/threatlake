@@ -18,6 +18,8 @@ app = typer.Typer(
 )
 lake_app = typer.Typer(help="Data Lake (Iceberg, Lakekeeper, Trino)")
 app.add_typer(lake_app, name="lake")
+backup_app = typer.Typer(help="Sicherung von PostgreSQL, Iceberg-Katalog und Lake-Dateien")
+app.add_typer(backup_app, name="backup")
 
 # Reihenfolge zählt: EPSS braucht die CVE- und KEV-Liste
 COLLECTORS = {
@@ -131,6 +133,7 @@ def run(
 def index_cmd(
     name: str = typer.Argument("all", help="iocs, cves oder all"),
     full: bool = typer.Option(False, help="Alles neu übertragen statt nur Änderungen"),
+    recreate: bool = typer.Option(False, help="Index vorher löschen und neu anlegen"),
 ) -> None:
     """Neue Datensätze aus PostgreSQL nach OpenSearch übertragen."""
     from .indexer import INDEXES, index
@@ -141,7 +144,7 @@ def index_cmd(
         for n in names:
             if n not in INDEXES:
                 raise typer.BadParameter(f"Unbekannter Index: {n}")
-            typer.echo(f"{n}: {index(conn, settings, n, full=full)} Dokumente")
+            typer.echo(f"{n}: {index(conn, settings, n, full=full, recreate=recreate)} Dokumente")
 
 
 @lake_app.command("init")
@@ -176,3 +179,105 @@ def lake_maintain(
 
     count = run_transforms(Settings(), sql_dir or default_sql_dir(), pattern="maintenance.sql")
     typer.echo(f"{count} Wartungsschritte ausgeführt")
+
+
+LATEST = typer.Argument("latest", help="Name der Sicherung, z. B. 2026-12-22T090000Z")
+
+
+def _fail(message: str) -> typer.Exit:
+    typer.echo(message, err=True)
+    return typer.Exit(1)
+
+
+@backup_app.command("create")
+def backup_create() -> None:
+    """Jetzt sichern."""
+    from .backup import BackupError, create
+
+    try:
+        typer.echo(f"Sicherung {create(Settings())} erstellt")
+    except BackupError as e:
+        raise _fail(f"Sicherung fehlgeschlagen: {e}") from e
+
+
+@backup_app.command("serve")
+def backup_serve() -> None:
+    """Dauerhaft laufen und regelmäßig sichern (Dienst "backup" in Docker Compose)."""
+    from .backup import serve
+
+    serve(Settings())
+
+
+@backup_app.command("list")
+def backup_list() -> None:
+    """Vorhandene Sicherungen anzeigen."""
+    from .backup import human, list_sets, read_manifest
+
+    root = Settings().backup_dir
+    for name in list_sets(root):
+        manifest = read_manifest(root, name)
+        size = sum(f["size"] for part in ("dumps", "files") for f in manifest[part].values())
+        note = f"  ACHTUNG: {len(manifest['missing'])} Lake-Dateien fehlten" if manifest["missing"] else ""
+        typer.echo(
+            f"{name}  {human(size):>8}  {len(manifest['tables'])} Tabellen, "
+            f"{len(manifest['files'])} Lake-Dateien{note}"
+        )
+
+
+@backup_app.command("verify")
+def backup_verify(name: str = LATEST) -> None:
+    """Alle Prüfsummen einer Sicherung nachrechnen."""
+    from .backup import BackupError, resolve, verify
+
+    root = Settings().backup_dir
+    try:
+        name = resolve(root, name)
+    except BackupError as e:
+        raise _fail(str(e)) from e
+    if problems := verify(root, name):
+        raise _fail("\n".join(problems))
+    typer.echo(f"Sicherung {name} ist vollständig und unbeschädigt")
+
+
+@backup_app.command("status")
+def backup_status() -> None:
+    """Fehler, wenn die letzte Sicherung überfällig ist (Healthcheck des Dienstes)."""
+    from .backup import is_due, list_sets
+
+    settings = Settings()
+    overdue = is_due(settings.backup_dir, timedelta(hours=2 * settings.backup_every_hours), datetime.now(UTC))
+    last = (list_sets(settings.backup_dir) or ["keine"])[-1]
+    if overdue:
+        raise _fail(f"Überfällig, letzte Sicherung: {last}")
+    typer.echo(f"Letzte Sicherung: {last}")
+
+
+@backup_app.command("restore")
+def backup_restore(
+    name: str = LATEST,
+    yes: bool = typer.Option(False, "--yes", help="Ohne Rückfrage; ersetzt den aktuellen Datenstand"),
+) -> None:
+    """Datenstand aus einer Sicherung zurückholen (üblicher Weg: make restore)."""
+    from .backup import BackupError, resolve, restore
+
+    settings = Settings()
+    try:
+        name = resolve(settings.backup_dir, name)
+        if not yes:
+            typer.confirm(f"Aktuellen Datenstand durch die Sicherung {name} ersetzen?", abort=True)
+        restore(settings, name)
+    except BackupError as e:
+        raise _fail(f"Wiederherstellung fehlgeschlagen: {e}") from e
+    typer.echo(f"Sicherung {name} eingespielt")
+
+
+@backup_app.command("check")
+def backup_check(name: str = LATEST) -> None:
+    """Nach der Wiederherstellung: stimmt der laufende Lake mit der Sicherung überein?"""
+    from .backup import check_restored, resolve
+
+    settings = Settings()
+    name = resolve(settings.backup_dir, name)
+    if problems := check_restored(settings, name):
+        raise _fail("\n".join(problems))
+    typer.echo(f"Lake entspricht der Sicherung {name}")

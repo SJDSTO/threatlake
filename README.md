@@ -85,6 +85,9 @@ Danach:
 
 Die Collector laufen auch als Container: `docker compose -f deploy/compose/docker-compose.yml --env-file .env run --rm collectors run all`.
 
+`make up` richtet auch eine tägliche Sicherung nach `~/ThreatLake-Backups` ein, `make restore` holt sie zurück
+(siehe [docs/backup.md](docs/backup.md)).
+
 Bei Problemen hilft das [Runbook](docs/runbook.md).
 
 ## Beispiele
@@ -166,6 +169,7 @@ make vm-up && make vm-images && make ansible
 | Helm-Chart auf k3d | [docs/kubernetes-lokal.md](docs/kubernetes-lokal.md) |
 | Multipass-VM mit Ansible, später eigener Server | [docs/server-lokal.md](docs/server-lokal.md) |
 | Workflows, GHCR, Releases | [docs/ci-cd.md](docs/ci-cd.md) |
+| Sicherung und Wiederherstellung | [docs/backup.md](docs/backup.md) |
 | Betrieb und Fehlersuche | [docs/runbook.md](docs/runbook.md) |
 
 Jeder Push auf `main` baut geprüfte Multi-Arch-Images (`ghcr.io/sjdsto/threatlake-api` und

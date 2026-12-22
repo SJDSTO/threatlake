@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import httpx
 import pyarrow as pa
 import structlog
+from pyarrow import fs
 from pyiceberg.catalog import Catalog, load_catalog
 from pyiceberg.exceptions import NoSuchTableError
 from pyiceberg.io import load_file_io
@@ -135,11 +136,9 @@ class BronzeWriter:
 # --- Einrichtung: Bucket und Lakekeeper-Warehouse -------------------------------------------
 
 
-def ensure_bucket(settings: Settings) -> None:
-    from pyarrow import fs
-
+def s3_filesystem(settings: Settings) -> fs.S3FileSystem:
     url = urlparse(settings.s3_endpoint)
-    s3 = fs.S3FileSystem(
+    return fs.S3FileSystem(
         access_key=settings.s3_access_key,
         secret_key=settings.s3_secret_key,
         endpoint_override=url.netloc,
@@ -147,6 +146,10 @@ def ensure_bucket(settings: Settings) -> None:
         region=settings.s3_region,
         allow_bucket_creation=True,
     )
+
+
+def ensure_bucket(settings: Settings) -> None:
+    s3 = s3_filesystem(settings)
     info = s3.get_file_info(settings.lake_bucket)
     if info.type == fs.FileType.NotFound:
         s3.create_dir(settings.lake_bucket)

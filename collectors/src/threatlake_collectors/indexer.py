@@ -91,6 +91,13 @@ def ensure_index(os_client: OpenSearch, alias: str, version: str) -> None:
     log.info("index_created", index=index, alias=alias)
 
 
+def drop_index(os_client: OpenSearch, alias: str) -> None:
+    """Entfernt den Index, damit nach einer Wiederherstellung keine neueren Dokumente übrig bleiben."""
+    if os_client.indices.exists_alias(name=alias):
+        for index_name in os_client.indices.get_alias(name=alias):
+            os_client.indices.delete(index=index_name)
+
+
 def _doc(row: dict) -> dict:
     doc = {k: v for k, v in row.items() if k != "marker"}
     for k, v in doc.items():
@@ -99,9 +106,12 @@ def _doc(row: dict) -> dict:
     return doc
 
 
-def index(conn, settings: Settings, name: str, full: bool = False) -> int:
+def index(conn, settings: Settings, name: str, full: bool = False, recreate: bool = False) -> int:
     spec = INDEXES[name]
     os_client = client(settings)
+    if recreate:
+        drop_index(os_client, name)
+        full = True
     ensure_index(os_client, name, spec["version"])
     row = (
         None

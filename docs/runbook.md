@@ -42,13 +42,16 @@ curl -s -H "X-API-Key: $ADMIN_KEY" http://localhost:8080/api/v1/admin/ingest-run
 
 ## Datenbank sichern und wiederherstellen
 
+Mit Docker Compose sichert ThreatLake Datenbank, Katalog und Lake von selbst, siehe [backup.md](backup.md).
+Im Cluster gibt es das noch nicht. Diese Befehle sichern **nur** den aktuellen Datenstand der API:
+
 ```bash
 kubectl -n threatlake exec threatlake-postgres-0 -- pg_dump -U threatlake -Fc threatlake > backup.dump
 kubectl -n threatlake exec -i threatlake-postgres-0 -- pg_restore -U threatlake -d threatlake --clean < backup.dump
 ```
 
-Der Lake (SeaweedFS) enthält die vollständige Historie; PostgreSQL lässt sich daraus nicht automatisch
-wiederherstellen, also regelmäßig sichern.
+Nicht enthalten sind der Lake (SeaweedFS) und sein Katalog (Datenbank `lakekeeper`), also die Zeitreise und die
+Rohdaten. Beide sind nur gemeinsam brauchbar; den Katalog allein zu sichern hilft nicht.
 
 ## Schlüssel tauschen
 

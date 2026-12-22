@@ -30,6 +30,7 @@ jobs:
       helm: ${{ steps.f.outputs.helm }}
       infra: ${{ steps.f.outputs.infra }}
       compose: ${{ steps.f.outputs.compose }}
+      backup: ${{ steps.f.outputs.backup }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -55,6 +56,15 @@ jobs:
             compose:
               - 'deploy/compose/**'
               - '.env.example'
+            backup:
+              - 'deploy/compose/**'
+              - 'collectors/**'
+              - 'lake/sql/**'
+              - 'api/src/main/resources/db/migration/**'
+              - '.env.example'
+              - 'Makefile'
+              - 'scripts/**'
+              - '.github/workflows/ci.yml'
 
   # Secret-Scan und Ruff laufen immer: sie sind schnell und betreffen das ganze Repo.
   lint:
@@ -121,6 +131,23 @@ jobs:
           cp .env.example .env
           sed -i 's/^\(POSTGRES_PASSWORD\|OPENSEARCH_PASSWORD\|LAKEKEEPER_ENCRYPTION_KEY\|S3_SECRET_KEY\|ADMIN_API_KEY\)=$/\1=ci-dummy/' .env
           docker compose -f deploy/compose/docker-compose.yml --env-file .env --profile jobs config -q
+
+  # Ernstfall mit dem echten Compose-Stack: sichern, alles löschen, wiederherstellen, vergleichen
+  backup:
+    needs: changes
+    if: needs.changes.outputs.backup == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: make env
+      - run: ./scripts/backup-test.sh
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file .env logs --tail=80
 
   # Helm-Chart: Lint, Schema-Prüfung der erzeugten Manifeste und ein echter Testlauf auf k3d
   helm:
@@ -201,7 +228,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [lint, collectors, api, compose, helm, infra]
+    needs: [lint, collectors, api, compose, backup, helm, infra]
     runs-on: ubuntu-latest
     steps:
       - name: Ergebnis prüfen

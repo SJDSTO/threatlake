@@ -43,6 +43,11 @@ direkt von außen erreichbar.
 | **E**levation of Privilege | Ausbruch aus dem Container | Images laufen als Nutzer 10001; im Cluster `runAsNonRoot`, schreibgeschütztes Dateisystem, `allowPrivilegeEscalation: false`, alle Capabilities entzogen, Seccomp `RuntimeDefault` | `api/Dockerfile`, `collectors/Dockerfile`, `templates/_helpers.tpl` |
 | **E**levation of Privilege | Übernahme des Servers per SSH | nur Schlüssel, kein Passwort, kein Root-Login; fail2ban; automatische Sicherheitsupdates | `infra/ansible/roles/common`, `hardening` |
 
+## Sicherungen
+
+Jede Sicherung enthält eine Kopie der `.env`, weil der Katalog ohne seinen Schlüssel unlesbar ist. Der Ordner
+ist nur für den eigenen Benutzer lesbar (`chmod 700`), aber nicht verschlüsselt; siehe [backup.md](backup.md).
+
 ## Umgang mit feindlichen Indikatoren
 
 - Der Collector ruft **nie** eine URL, Domain oder IP aus einem Feed auf; Indikatoren sind nur Text.
