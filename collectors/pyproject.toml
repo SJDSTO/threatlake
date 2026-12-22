@@ -1,6 +1,6 @@
 [project]
 name = "threatlake-collectors"
-version = "1.0.0"
+version = "1.0.1"
 description = "ThreatLake: Collector für NVD, CISA KEV, FIRST EPSS und abuse.ch ThreatFox"
 readme = "README.md"
 requires-python = ">=3.12"

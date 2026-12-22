@@ -7,6 +7,7 @@ import de.threatlake.api.stats.StatsRepository.Snapshot;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -50,7 +51,7 @@ public class StatsController {
         if (asOf == null || asOf.isBlank()) {
             return stats.cvesPerMonth(start, end, sev);
         }
-        return stats.cvesPerMonthAsOf(start, end, sev, parseAsOf(asOf));
+        return stats.cvesPerMonthAsOf(start, end, sev, parseAsOf(asOf, OffsetDateTime.now(ZoneOffset.UTC)));
     }
 
     @GetMapping("/lake-snapshots")
@@ -59,16 +60,32 @@ public class StatsController {
         return stats.snapshots();
     }
 
-    static OffsetDateTime parseAsOf(String value) {
+    /**
+     * Ein Tag meint den Stand am Ende dieses Tages, für den laufenden Tag den Stand von jetzt:
+     * Trino lehnt Zeitpunkte ab, die nicht in der Vergangenheit liegen.
+     */
+    static OffsetDateTime parseAsOf(String value, OffsetDateTime now) {
+        OffsetDateTime latest = now.minusSeconds(1);
+        OffsetDateTime asOf;
         try {
             if (value.length() == 10) {
-                // Ein Tag meint den Stand am Ende dieses Tages
-                return LocalDate.parse(value).plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1_000_000);
+                LocalDate day = LocalDate.parse(value);
+                // Östlich von UTC beginnt der Tag früher: dort ist "heute" in UTC manchmal noch morgen
+                LocalDate newest = now.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate().plusDays(1);
+                asOf = day.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1_000_000);
+                if (!day.isAfter(newest) && asOf.isAfter(latest)) {
+                    return latest;
+                }
+            } else {
+                asOf = OffsetDateTime.parse(value);
             }
-            return OffsetDateTime.parse(value);
-        } catch (Exception e) {
+        } catch (DateTimeException e) {
             throw new BadRequestException("asOf erwartet einen Tag wie 2026-11-18 oder einen Zeitpunkt wie "
                 + "2026-11-18T12:00:00Z.");
         }
+        if (asOf.isAfter(now)) {
+            throw new BadRequestException("asOf liegt in der Zukunft. Möglich sind Datenstände bis heute.");
+        }
+        return asOf.isAfter(latest) ? latest : asOf;
     }
 }

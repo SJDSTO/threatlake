@@ -81,7 +81,7 @@ Danach:
 - Trino-CLI: `make trino`
 - Alle Befehle: `make help`
 
-`make ingest` regelmäßig laufen lassen (z. B. stündlich per cron): ThreatFox liefert höchstens 7 Tage, ältere Einträge hält nur ThreatLake selbst. Ohne `ABUSECH_AUTH_KEY` überspringt `run all` ThreatFox mit einer Warnung.
+`make ingest` regelmäßig laufen lassen (z. B. stündlich per cron): ThreatFox liefert höchstens 7 Tage, ältere Einträge hält nur ThreatLake selbst. Nach einer Pause holt der nächste Lauf bis zu 7 Tage nach. Ohne `ABUSECH_AUTH_KEY` überspringt `run all` ThreatFox mit einer Warnung.
 
 Die Collector laufen auch als Container: `docker compose -f deploy/compose/docker-compose.yml --env-file .env run --rm collectors run all`.
 
@@ -202,7 +202,7 @@ make test      # Python (pytest, respx, Testcontainers) und Java (JUnit, Testcon
 make lint      # Ruff
 ```
 
-Unit-Tests rufen nie die echten APIs auf, sondern nutzen aufgezeichnete Antworten aus `collectors/tests/fixtures`. Integrationstests starten PostgreSQL per Testcontainers und brauchen Docker.
+Unit-Tests rufen nie die echten APIs auf, sondern nutzen aufgezeichnete Antworten aus `collectors/tests/fixtures`. Integrationstests starten PostgreSQL und Trino per Testcontainers und brauchen Docker.
 
 ## Datenquellen und Nutzungsbedingungen
 

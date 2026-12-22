@@ -200,9 +200,9 @@
   async function checkHealth() {
     const el = $('#health-status');
     try {
-      const h = await api('actuator/health');
-      const up = h.status === 'UP';
-      el.innerHTML = `<span class="dot ${up ? 'c-green pulse' : 'c-amber'}"></span>API ${up ? 'läuft' : esc(h.status)}`;
+      // Nicht /actuator/health: der Ingress gibt Actuator bewusst nicht nach außen frei
+      await api('api/v1/overview');
+      el.innerHTML = '<span class="dot c-green pulse"></span>API läuft';
     } catch (e) {
       el.innerHTML = '<span class="dot c-red"></span>API nicht erreichbar';
     }

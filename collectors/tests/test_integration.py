@@ -1,10 +1,7 @@
 """Integration gegen eine echte PostgreSQL im Container: Schema aus den Flyway-Migrationen,
 alle Collector mit aufgezeichneten Antworten, zweiter Lauf ohne Duplikate."""
 
-import shutil
-
 import httpx
-import psycopg
 import pytest
 import respx
 
@@ -13,37 +10,9 @@ from threatlake_collectors.kev import KEV_URL, KevCollector
 from threatlake_collectors.nvd import NVD_URL, NvdCollector
 from threatlake_collectors.threatfox import THREATFOX_URL, ThreatFoxCollector
 
-from .conftest import MIGRATIONS, load
+from .conftest import load
 
 pytestmark = pytest.mark.integration
-
-
-def docker_available() -> bool:
-    if not shutil.which("docker"):
-        return False
-    try:
-        import docker
-
-        docker.from_env().ping()
-        return True
-    except Exception:
-        return False
-
-
-@pytest.fixture(scope="module")
-def conn():
-    if not docker_available():
-        pytest.skip("Docker nicht verfügbar")
-    try:
-        from testcontainers.community.postgres import PostgresContainer
-    except ImportError:
-        from testcontainers.postgres import PostgresContainer
-
-    with PostgresContainer("postgres:17", driver=None) as pg:
-        with psycopg.connect(pg.get_connection_url(), autocommit=True) as c:
-            for f in sorted(MIGRATIONS.glob("V*.sql"), key=lambda p: int(p.name[1:].split("__")[0])):
-                c.execute(f.read_text())
-            yield c
 
 
 def run_all(settings, conn):

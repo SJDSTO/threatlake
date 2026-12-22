@@ -48,3 +48,21 @@ def test_all_lake_sql_files_parse():
     assert len(files) >= 7
     for f in files:
         assert split_sql(f.read_text()), f.name
+
+
+def test_every_append_gets_a_newer_timestamp(tmp_path):
+    """Silver übernimmt nur neuere Zeilen: zwei Schreibvorgänge eines Laufs dürfen nie gleich alt sein."""
+    table = make_table(tmp_path)
+    writer = BronzeWriter(table, flush_rows=2)
+    for i in range(6):
+        writer.add("nvd", f"CVE-2024-{i}", {"id": i})
+    rows = table.scan().to_arrow().to_pylist()
+    stamps = {}
+    for row in rows:
+        stamps.setdefault(row["ingested_at"], []).append(row["record_id"])
+    assert len(rows) == 6
+    assert [sorted(stamps[s]) for s in sorted(stamps)] == [
+        ["CVE-2024-0", "CVE-2024-1"],
+        ["CVE-2024-2", "CVE-2024-3"],
+        ["CVE-2024-4", "CVE-2024-5"],
+    ]

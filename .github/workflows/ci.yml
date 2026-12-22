@@ -85,7 +85,7 @@ jobs:
           python-version: "3.13"
       - run: uv sync --frozen
       - run: uv run ruff check . && uv run ruff format --check .
-      - name: pytest (inkl. Testcontainers mit PostgreSQL)
+      - name: pytest (inkl. Testcontainers mit PostgreSQL und Trino)
         run: uv run pytest --cov=threatlake_collectors --cov-report=term
 
   api:

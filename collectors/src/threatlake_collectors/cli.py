@@ -1,10 +1,12 @@
-from datetime import datetime
+import math
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import psycopg
 import structlog
 import typer
 
+from .base import Collector
 from .epss import EpssCollector
 from .kev import KevCollector
 from .nvd import NvdCollector
@@ -24,6 +26,7 @@ COLLECTORS = {
     "epss": EpssCollector,
     "threatfox": ThreatFoxCollector,
 }
+THREATFOX_MAX_DAYS = 7
 log = structlog.get_logger()
 
 
@@ -34,9 +37,45 @@ def main() -> None:
 
 def last_success(conn: psycopg.Connection, source: str) -> datetime | None:
     row = conn.execute(
-        "SELECT max(started_at) FROM ingest_run WHERE source = %s AND status = 'ok'", (source,)
+        "SELECT max(started_at) FROM ingest_run WHERE source = %s AND status = 'ok' AND NOT partial",
+        (source,),
     ).fetchone()
     return row[0] if row else None
+
+
+def threatfox_days(last: datetime | None, now: datetime) -> int:
+    """Tage, die die Zeit seit dem letzten erfolgreichen Lauf abdecken (Quelle: höchstens 7)."""
+    if last is None:
+        return THREATFOX_MAX_DAYS
+    needed = math.ceil((now - last + timedelta(hours=1)) / timedelta(days=1))  # eine Stunde Reserve
+    if needed > THREATFOX_MAX_DAYS:
+        log.warning("threatfox_gap", last_success=last.isoformat(), max_days=THREATFOX_MAX_DAYS)
+    return max(1, min(needed, THREATFOX_MAX_DAYS))
+
+
+def make_collector(
+    name: str,
+    settings: Settings,
+    conn: psycopg.Connection,
+    bronze=None,
+    full: bool = False,
+    since: datetime | None = None,
+    days: int | None = None,
+) -> Collector:
+    """Collector mit dem passenden Zeitraum. Läufe, die eine Lücke offen lassen, gelten als ``partial``."""
+    last = last_success(conn, name)
+    if name == "nvd":
+        if since is not None and since.tzinfo is None:
+            since = since.replace(tzinfo=UTC)
+        nvd = NvdCollector(settings, conn, bronze, since=None if full else since or last)
+        nvd.partial = nvd.since is not None and (last is None or nvd.since > last)
+        return nvd
+    if name == "threatfox":
+        needed = threatfox_days(last, datetime.now(UTC))
+        threatfox = ThreatFoxCollector(settings, conn, bronze, days=needed if days is None else days)
+        threatfox.partial = threatfox.days < needed
+        return threatfox
+    return COLLECTORS[name](settings, conn, bronze)
 
 
 def _bronze(settings: Settings):
@@ -52,7 +91,9 @@ def run(
     source: str = typer.Argument(help="nvd, kev, epss, threatfox oder all"),
     full: bool = typer.Option(False, help="NVD komplett neu laden (Erstbefüllung)"),
     since: datetime | None = typer.Option(None, help="NVD-Änderungen ab diesem Zeitpunkt (UTC)"),
-    days: int = typer.Option(1, help="ThreatFox: IOCs der letzten 1 bis 7 Tage"),
+    days: int | None = typer.Option(
+        None, help="ThreatFox: IOCs der letzten 1 bis 7 Tage (Standard: seit dem letzten Lauf)"
+    ),
     skip_missing_keys: bool = typer.Option(
         True, help="ThreatFox überspringen, wenn ABUSECH_AUTH_KEY fehlt (nur bei 'all')"
     ),
@@ -76,16 +117,7 @@ def run(
                 continue
             bronze = _bronze(settings)
             try:
-                if name == "nvd":
-                    if full:
-                        start = None
-                    else:
-                        start = since or last_success(conn, "nvd")
-                    NvdCollector(settings, conn, bronze, since=start).run()
-                elif name == "threatfox":
-                    ThreatFoxCollector(settings, conn, bronze, days=days).run()
-                else:
-                    COLLECTORS[name](settings, conn, bronze).run()
+                make_collector(name, settings, conn, bronze, full=full, since=since, days=days).run()
             except Exception:
                 if source != "all":
                     raise

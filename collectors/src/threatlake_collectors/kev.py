@@ -42,7 +42,11 @@ class KevCollector(Collector):
                 ON CONFLICT (cve_id) DO UPDATE SET
                     vendor = EXCLUDED.vendor, product = EXCLUDED.product,
                     vulnerability_name = EXCLUDED.vulnerability_name,
-                    due_date = EXCLUDED.due_date, ransomware_use = EXCLUDED.ransomware_use
+                    due_date = EXCLUDED.due_date, ransomware_use = EXCLUDED.ransomware_use,
+                    updated_at = now()
+                WHERE (kev.vendor, kev.product, kev.vulnerability_name, kev.due_date, kev.ransomware_use)
+                    IS DISTINCT FROM (EXCLUDED.vendor, EXCLUDED.product, EXCLUDED.vulnerability_name,
+                                      EXCLUDED.due_date, EXCLUDED.ransomware_use)
                 """,
                 [r.model_dump() for r in batch],
             )

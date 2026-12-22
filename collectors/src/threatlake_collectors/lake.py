@@ -6,7 +6,7 @@ nach Quelle und Tag. Silver und Gold baut Trino daraus (siehe ``lake/sql``).
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -93,19 +93,23 @@ def bronze_table(settings: Settings) -> Table:
 
 
 class BronzeWriter:
-    """Sammelt Rohobjekte und schreibt sie gebündelt: wenige große Dateien statt vieler kleiner."""
+    """Sammelt Rohobjekte und schreibt sie gebündelt: wenige große Dateien statt vieler kleiner.
+
+    Jeder Schreibvorgang bekommt einen eigenen, steigenden Zeitstempel. Silver übernimmt nur Zeilen, die
+    neuer sind als die letzte übernommene; mit einem Stempel je Lauf gingen Zeilen verloren, sobald die
+    Transformation zwischen zwei Schreibvorgängen lief.
+    """
 
     def __init__(self, table: Table, flush_rows: int = 20_000) -> None:
         self.table = table
         self.flush_rows = flush_rows
         self.rows: list[dict] = []
         self.written = 0
-        self.ingested_at = datetime.now(UTC)
+        self.last_stamp: datetime | None = None
 
     def add(self, source: str, record_id: str, payload: dict) -> None:
         self.rows.append(
             {
-                "ingested_at": self.ingested_at,
                 "source": source,
                 "record_id": record_id,
                 "payload": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
@@ -117,7 +121,12 @@ class BronzeWriter:
     def flush(self) -> None:
         if not self.rows:
             return
-        self.table.append(pa.Table.from_pylist(self.rows, schema=ARROW_SCHEMA))
+        stamp = datetime.now(UTC)
+        if self.last_stamp is not None:
+            stamp = max(stamp, self.last_stamp + timedelta(microseconds=1))
+        self.last_stamp = stamp
+        rows = [{"ingested_at": stamp, **row} for row in self.rows]
+        self.table.append(pa.Table.from_pylist(rows, schema=ARROW_SCHEMA))
         self.written += len(self.rows)
         log.info("bronze_append", rows=len(self.rows), total=self.written)
         self.rows = []

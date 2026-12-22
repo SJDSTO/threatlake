@@ -5,7 +5,7 @@ API und Indexer sprechen nur mit den Aliasen ``iocs`` und ``cves``.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import structlog
@@ -16,6 +16,9 @@ from .settings import Settings
 log = structlog.get_logger()
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+# updated_at ist der Beginn der Transaktion. Schreibt ein Collector noch, während der Indexer liest, liegt
+# seine Zeile später knapp vor der Marke. Die Überlappung fängt das auf; doppelt übertragen ist harmlos.
+OVERLAP = timedelta(minutes=5)
 
 IOC_SQL = """
 SELECT source, source_id, type, value, threat_type, malware_family, confidence,
@@ -28,7 +31,7 @@ ORDER BY updated_at
 CVE_SQL = """
 WITH changed AS (
     SELECT c.cve_id,
-           greatest(c.updated_at, k.date_added::timestamptz, e.score_date::timestamptz) AS marker
+           greatest(c.updated_at, k.updated_at, e.updated_at) AS marker
     FROM cve c
     LEFT JOIN kev k ON k.cve_id = c.cve_id
     LEFT JOIN epss_latest e ON e.cve_id = c.cve_id
@@ -112,7 +115,7 @@ def index(conn, settings: Settings, name: str, full: bool = False) -> int:
     # serverseitiger Cursor (braucht eine Transaktion): nicht alles auf einmal im Speicher
     with conn.transaction(), conn.cursor(name=f"idx_{name}") as cur:
         cur.itersize = 2000
-        cur.execute(spec["sql"], (since,))
+        cur.execute(spec["sql"], (since - OVERLAP if row else since,))
         cols = [c.name for c in cur.description]
         while rows := cur.fetchmany(2000):
             batch = [dict(zip(cols, r, strict=True)) for r in rows]

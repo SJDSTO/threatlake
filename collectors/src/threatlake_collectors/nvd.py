@@ -113,8 +113,12 @@ class NvdCollector(Collector):
             for item in items:
                 yield parse_cve(item["cve"]), item["cve"]
             index += len(items)
-            if not items or index >= data.get("totalResults", 0):
+            total = data["totalResults"]
+            if index >= total:
                 break
+            if not items:
+                # Nicht als Erfolg werten: sonst setzt der nächste Lauf hinter der Lücke an
+                raise RuntimeError(f"NVD lieferte eine leere Seite nach {index} von {total} CVEs")
 
     def store(self, batch: list[CveRecord]) -> None:
         assert self.conn is not None  # noqa: S101
