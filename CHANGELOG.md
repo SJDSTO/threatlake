@@ -15,6 +15,7 @@ Korrigiert Fehler, durch die Daten unbemerkt fehlten oder sich widersprachen.
 ### Behoben
 - Suchindex: neue KEV-Einträge und EPSS-Werte wurden oft nie übertragen, weil ihr Fachdatum als Marke galt
 - Lake: Lief die Transformation während eines großen NVD-Laufs, fehlten danach CVEs in Silver
+- Lake: Die Transformation brach nach einem vollständigen NVD-Lauf ab, weil Trino der Speicher ausging
 - Lake: Silver und PostgreSQL wählen jetzt dieselbe CVSS-Bewertung („Primary“ zuerst)
 - API: `asOf` mit dem heutigen Tag liefert den aktuellen Stand statt 503; spätere Zeitpunkte ergeben 400
 - NVD: Eine leere Seite vor dem Ende lässt den Lauf scheitern, statt eine Lücke als Erfolg zu verbuchen

@@ -1,5 +1,8 @@
 -- Bereinigte CVEs: je CVE der neueste Stand aus Bronze.
 -- Inkrementell: verarbeitet nur Bronze-Zeilen, die neuer sind als der letzte übernommene Lauf.
+-- Speicher: Nach einem NVD-Volllauf sind das rund 450.000 CVEs auf einmal. Deshalb wird der neueste
+-- Stand nur über record_id und ingested_at bestimmt; das Roh-JSON fließt durch den Join, ohne dass
+-- Trino es für alle CVEs sammeln muss. Die Zeilennummer fängt gleiche CVEs mit gleichem Zeitstempel ab.
 CREATE TABLE IF NOT EXISTS lake.silver.cve (
     cve_id        varchar,
     published     timestamp(6) with time zone,
@@ -18,7 +21,7 @@ USING (
            description, ingested_at
     FROM (
         SELECT
-            json_extract_scalar(payload, '$.id') AS cve_id,
+            record_id AS cve_id,
             from_iso8601_timestamp(json_extract_scalar(payload, '$.published') || 'Z') AS published,
             from_iso8601_timestamp(json_extract_scalar(payload, '$.lastModified') || 'Z') AS last_modified,
             json_extract_scalar(payload, '$.vulnStatus') AS vuln_status,
@@ -29,10 +32,9 @@ USING (
                 CAST(json_extract(payload, '$.descriptions') AS array(row(lang varchar, value varchar))),
                 d -> d.lang = 'en'), 1).value AS description,
             ingested_at,
-            row_number() OVER (PARTITION BY json_extract_scalar(payload, '$.id')
-                               ORDER BY ingested_at DESC) AS rn
+            row_number() OVER (PARTITION BY record_id) AS rn
         FROM (
-            SELECT payload, ingested_at,
+            SELECT b.record_id, b.payload, b.ingested_at,
                 -- Dieselbe Regel wie _best_metric() in nvd.py: CVSS 4.0 vor 3.1 vor 3.0,
                 -- je Version zuerst die Bewertung vom Typ "Primary", sonst die erste
                 coalesce(
@@ -45,10 +47,16 @@ USING (
                     element_at(filter(CAST(json_extract(payload, '$.metrics.cvssMetricV30') AS array(json)),
                                       m -> json_extract_scalar(m, '$.type') = 'Primary'), 1),
                     element_at(CAST(json_extract(payload, '$.metrics.cvssMetricV30') AS array(json)), 1)) AS metric
-            FROM lake.bronze.raw_records
-            WHERE source = 'nvd'
-              AND ingested_at > (SELECT coalesce(max(ingested_at), TIMESTAMP '1970-01-01 00:00:00 UTC')
-                                 FROM lake.silver.cve)
+            FROM lake.bronze.raw_records AS b
+            JOIN (
+                SELECT record_id, max(ingested_at) AS ingested_at
+                FROM lake.bronze.raw_records
+                WHERE source = 'nvd'
+                  AND ingested_at > (SELECT coalesce(max(ingested_at), TIMESTAMP '1970-01-01 00:00:00 UTC')
+                                     FROM lake.silver.cve)
+                GROUP BY record_id
+            ) AS latest ON latest.record_id = b.record_id AND latest.ingested_at = b.ingested_at
+            WHERE b.source = 'nvd'
         )
     )
     WHERE rn = 1
