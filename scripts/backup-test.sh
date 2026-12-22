@@ -17,6 +17,7 @@ expect() {  # expect <Beschreibung> <erwartet> <tatsächlich>
 }
 
 make up
+compose up -d --wait --no-deps notify       # Dienst startet, ruft KEV ab und meldet sich gesund
 compose stop backup notify                  # die Probe sichert und sammelt zu festen Zeitpunkten selbst
 tl run kev && tl lake transform
 pg "INSERT INTO cve (cve_id, published, last_modified, description) SELECT cve_id, now(), now(), 'Test' FROM kev"

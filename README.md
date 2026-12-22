@@ -88,8 +88,8 @@ Die Collector laufen auch als Container: `docker compose -f deploy/compose/docke
 `make up` richtet auch eine tägliche Sicherung nach `~/ThreatLake-Backups` ein, `make restore` holt sie zurück
 (siehe [docs/backup.md](docs/backup.md)).
 
-Auf Wunsch meldet ThreatLake per E-Mail, wenn eine Lücke deiner Hersteller neu als ausgenutzt gilt
-(siehe [docs/benachrichtigungen.md](docs/benachrichtigungen.md)).
+Auf Wunsch meldet ThreatLake per E-Mail, wenn eine Lücke deiner Hersteller neu als ausgenutzt gilt. `make settings`
+öffnet die Seite dafür (siehe [docs/benachrichtigungen.md](docs/benachrichtigungen.md)).
 
 Bei Problemen hilft das [Runbook](docs/runbook.md).
 

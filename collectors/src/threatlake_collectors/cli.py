@@ -293,27 +293,6 @@ def notify_serve() -> None:
     serve(Settings())
 
 
-@notify_app.command("test")
-def notify_test() -> None:
-    """Testmail senden und die Schreibweise der Hersteller prüfen."""
-    from .notify import NotifyError, send_test
-
-    settings = Settings()
-    with psycopg.connect(settings.database_url, autocommit=True) as conn:
-        try:
-            typer.echo(send_test(conn, settings))
-        except NotifyError as e:
-            raise _fail(str(e)) from e
-
-
-@notify_app.command("vendors")
-def notify_vendors() -> None:
-    """Alle Hersteller im KEV-Katalog mit der Zahl ihrer Einträge anzeigen."""
-    with psycopg.connect(Settings().database_url, autocommit=True) as conn:
-        for vendor, count in conn.execute("SELECT vendor, count(*) FROM kev GROUP BY 1 ORDER BY 2 DESC, 1"):
-            typer.echo(f"{count:>5}  {vendor}")
-
-
 @notify_app.command("status")
 def notify_status() -> None:
     """Fehler, wenn Abruf oder Versand hängt (Healthcheck des Dienstes)."""

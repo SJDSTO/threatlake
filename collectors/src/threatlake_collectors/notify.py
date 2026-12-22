@@ -1,13 +1,22 @@
-"""E-Mail bei neuen aktiv ausgenutzten Schwachstellen (CISA KEV) der eigenen Hersteller."""
+"""E-Mail bei neuen aktiv ausgenutzten Schwachstellen (CISA KEV) der eigenen Hersteller.
 
+Hersteller und Postfach stellt man in der Weboberfläche ein; sie stehen in ``notify_settings``.
+"""
+
+import base64
+import hashlib
+import hmac
 import smtplib
 import ssl
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
 import psycopg
 import structlog
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from psycopg.rows import dict_row
 
 from .epss import EPSS_URL, EpssCollector, EpssRecord
@@ -17,56 +26,94 @@ from .nvd import NVD_URL, NvdCollector, parse_cve
 from .settings import Settings
 
 log = structlog.get_logger()
-ALL_VENDORS = "*"
+TEST_MAX_AGE = timedelta(minutes=10)
 
 
 class NotifyError(Exception):
-    """Fehler mit einer Meldung, die sich direkt an den Benutzer richtet."""
+    """Fehler mit einer Meldung, die sich direkt an den Benutzer richtet (steht in der Weboberfläche)."""
 
 
-def vendors(settings: Settings) -> list[str]:
-    return [v.strip() for v in settings.notify_vendors.split(",") if v.strip()]
+# --- Einstellungen aus der Weboberfläche ----------------------------------------------------------
 
 
-def missing_settings(settings: Settings) -> list[str]:
-    """Namen der fehlenden Einträge in der .env; leer = Benachrichtigungen sind eingerichtet."""
-    values = {
-        "NOTIFY_VENDORS": vendors(settings),
-        "NOTIFY_EMAIL_TO": settings.notify_email_to,
-        "SMTP_USER": settings.smtp_user,
-        "SMTP_PASSWORD": settings.smtp_password,
-    }
-    return [name for name, value in values.items() if not value]
+@dataclass(frozen=True)
+class Mailbox:
+    vendors: tuple[str, ...]
+    all_vendors: bool
+    to: str
+    host: str
+    port: int
+    user: str
+    password: str
+
+    def wants(self, vendor: str) -> bool:
+        return self.all_vendors or vendor.lower() in {v.lower() for v in self.vendors}
 
 
-def unknown_vendors(conn: psycopg.Connection, settings: Settings) -> list[str]:
-    """Hersteller, die im KEV-Katalog (noch) nicht vorkommen, meist Tippfehler."""
-    known = {row[0] for row in conn.execute("SELECT DISTINCT lower(vendor) FROM kev")}
-    return [v for v in vendors(settings) if v != ALL_VENDORS and v.lower() not in known]
+def decrypt(secret: str, value: str, host: str, port: int, user: str) -> str:
+    """Gegenstück zu ``PasswordCipher`` in der API: Base64 aus 12 Byte Nonce und AES-256-GCM.
+
+    Server und Benutzer sind mitgesichert: Wer nur die Datenbank ändern kann, lenkt das Passwort
+    nicht auf einen fremden Server um.
+    """
+    key = hmac.digest(secret.encode(), b"threatlake:smtp-password:v1", hashlib.sha256)
+    raw = base64.b64decode(value)
+    return AESGCM(key).decrypt(raw[:12], raw[12:], f"{host}|{port}|{user}".encode()).decode()
 
 
-# --- E-Mail ------------------------------------------------------------------------------------
+def load_mailbox(
+    conn: psycopg.Connection, settings: Settings, *, even_if_off: bool = False
+) -> Mailbox | None:
+    """Eingerichtetes Postfach oder None, wenn Benachrichtigungen aus oder nicht eingerichtet sind."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        row = cur.execute("SELECT * FROM notify_settings").fetchone()
+    if row is None or not (row["enabled"] or even_if_off):
+        return None
+    if not (row["smtp_password_enc"] and row["smtp_host"] and row["smtp_user"] and row["email_to"]):
+        raise NotifyError("Das Postfach ist noch nicht vollständig eingetragen.")
+    host, port, user = row["smtp_host"], row["smtp_port"], row["smtp_user"]
+    try:
+        password = decrypt(settings.admin_api_key or "", row["smtp_password_enc"], host, port, user)
+    except (InvalidTag, ValueError) as e:
+        raise NotifyError(
+            "Das gespeicherte Mail-Passwort ist nicht mehr lesbar, vermutlich wurde ADMIN_API_KEY geändert. "
+            "Bitte trage es neu ein."
+        ) from e
+    return Mailbox(tuple(row["vendors"]), row["all_vendors"], row["email_to"], host, port, user, password)
 
 
-def send(settings: Settings, subject: str, body: str) -> None:
+# --- E-Mail ---------------------------------------------------------------------------------------
+
+
+def send(box: Mailbox, subject: str, body: str) -> None:
     message = EmailMessage()
     message["Subject"] = " ".join(subject.split())  # Feed-Daten: keine Zeilenumbrüche in Kopfzeilen
-    message["From"] = settings.smtp_user
-    message["To"] = settings.notify_email_to
+    message["From"] = box.user
+    message["To"] = box.to
     message.set_content(body)
-    password = settings.smtp_password or ""
-    if settings.smtp_host == "smtp.gmail.com":
+    password = box.password
+    if box.host == "smtp.gmail.com":
         password = "".join(password.split())  # Google zeigt App-Passwörter in Vierergruppen an
     context = ssl.create_default_context()
-    if settings.smtp_port == 465:
-        smtp = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=30, context=context)
-    else:
-        smtp = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30)
-    with smtp:
-        if settings.smtp_port != 465:
-            smtp.starttls(context=context)  # scheitert ohne TLS, das Passwort geht nie im Klartext raus
-        smtp.login(settings.smtp_user or "", password)
-        smtp.send_message(message)
+    try:
+        if box.port == 465:
+            smtp = smtplib.SMTP_SSL(box.host, box.port, timeout=30, context=context)
+        else:
+            smtp = smtplib.SMTP(box.host, box.port, timeout=30)
+        with smtp:
+            if box.port != 465:
+                smtp.starttls(context=context)  # scheitert ohne TLS, das Passwort geht nie im Klartext raus
+            smtp.login(box.user, password)
+            smtp.send_message(message)
+    except smtplib.SMTPAuthenticationError as e:
+        raise NotifyError(
+            f"{box.host} lehnt die Anmeldung ab. Stimmen Adresse und Passwort? "
+            "Viele Anbieter verlangen ein App-Passwort statt des normalen Passworts."
+        ) from e
+    except smtplib.SMTPRecipientsRefused as e:
+        raise NotifyError(f"{box.host} nimmt keine E-Mail an {box.to} an.") from e
+    except (OSError, smtplib.SMTPException, UnicodeError) as e:
+        raise NotifyError(f"Versand über {box.host}:{box.port} fehlgeschlagen: {e}") from e
 
 
 def _entry(row: dict) -> str:
@@ -97,21 +144,19 @@ def compose(rows: list[dict]) -> tuple[str, str]:
     else:
         subject = f"ThreatLake: {len(rows)} neue ausgenutzte Lücken ({names})"
         intro = f"{len(rows)} Lücken deiner Hersteller werden nachweislich ausgenutzt:"
-    footer = "Quelle: CISA KEV. Hersteller ändern: NOTIFY_VENDORS in der .env, danach make notify-on."
+    footer = "Quelle: CISA KEV. Hersteller ändern oder abschalten: make settings"
     return subject, "\n\n".join([intro, *map(_entry, rows), "-- \n" + footer]) + "\n"
 
 
 # --- Neue Einträge finden und melden --------------------------------------------------------------
 
 
-def unhandled(conn: psycopg.Connection, settings: Settings) -> tuple[list[str], list[str]]:
-    """Noch nicht behandelte KEV-Einträge: (alle, davon die der eigenen Hersteller)."""
-    wanted = {v.lower() for v in vendors(settings)}
-    rows = conn.execute(
-        "SELECT cve_id, lower(vendor) FROM kev k "
+def unhandled(conn: psycopg.Connection) -> list[tuple[str, str]]:
+    """Noch nicht behandelte KEV-Einträge als (CVE, Hersteller)."""
+    return conn.execute(
+        "SELECT cve_id, vendor FROM kev k "
         "WHERE NOT EXISTS (SELECT FROM kev_notified n WHERE n.cve_id = k.cve_id) ORDER BY 1"
     ).fetchall()
-    return [r[0] for r in rows], [r[0] for r in rows if ALL_VENDORS in wanted or r[1] in wanted]
 
 
 def is_first_run(conn: psycopg.Connection) -> bool:
@@ -170,22 +215,42 @@ def details(conn: psycopg.Connection, ids: list[str]) -> list[dict]:
 
 def notify(conn: psycopg.Connection, settings: Settings) -> int:
     """Meldet neue Einträge in einer E-Mail und gibt ihre Anzahl zurück."""
-    if missing_settings(settings):
+    box = load_mailbox(conn, settings)
+    new = unhandled(conn)
+    if not new:
         return 0
-    everything, mine = unhandled(conn, settings)
-    if not everything:
-        return 0
-    if is_first_run(conn):
+    everything = [cve_id for cve_id, _ in new]
+    # Bestand beim ersten Lauf und alles, was ohne eingeschaltete Benachrichtigung dazukommt, gilt als
+    # bekannt: Wer sie einschaltet, bekommt keine Flut alter Meldungen.
+    if box is None or is_first_run(conn):
         _mark(conn, everything, set())
-        log.info("notify_baseline", known_entries=len(everything))
+        log.info("notify_skipped", entries=len(everything), enabled=box is not None)
         return 0
+    mine = [cve_id for cve_id, vendor in new if box.wants(vendor)]
     if mine:
         enrich(conn, settings, mine)
         # Erst senden, dann merken: Bricht der Versand ab, versucht es der nächste Durchgang erneut
-        send(settings, *compose(details(conn, mine)))
+        send(box, *compose(details(conn, mine)))
         log.info("notify_sent", cves=mine)
     _mark(conn, everything, set(mine))
     return len(mine)
+
+
+def send_test(conn: psycopg.Connection, settings: Settings) -> None:
+    """Testmail mit der jüngsten bekannten Lücke der eigenen Hersteller."""
+    box = load_mailbox(conn, settings, even_if_off=True)
+    if box is None:
+        raise NotifyError("Es ist noch kein Postfach eingetragen.")
+    watched = "alle Hersteller" if box.all_vendors else ", ".join(box.vendors) or "noch keinen Hersteller"
+    body = f"Der Versand funktioniert. ThreatLake beobachtet: {watched}\n"
+    row = conn.execute(
+        "SELECT cve_id FROM kev WHERE %s OR lower(vendor) = ANY(%s) ORDER BY date_added DESC, cve_id LIMIT 1",
+        (box.all_vendors, [v.lower() for v in box.vendors]),
+    ).fetchone()
+    if row:
+        body += "\nSo sieht eine Meldung aus, hier mit der jüngsten bekannten Lücke:\n\n"
+        body += compose(details(conn, [row[0]]))[1]
+    send(box, "ThreatLake: Testmail", body)
 
 
 # --- Dienst ---------------------------------------------------------------------------------------
@@ -210,27 +275,67 @@ def cycle(conn: psycopg.Connection, settings: Settings) -> bool:
         except Exception as e:
             log.error("notify_kev_failed", error=str(e))
             ok = False
+    error = None
     try:
         notify(conn, settings)
+    except NotifyError as e:
+        error = str(e)
+    except psycopg.Error:
+        raise
     except Exception as e:
-        log.error("notify_failed", error=str(e))
-        ok = False
-    return ok
+        error = f"Unerwarteter Fehler: {e}"
+    if error:
+        log.error("notify_failed", error=error)
+    conn.execute(
+        "UPDATE notify_state SET last_error = %s WHERE last_error IS DISTINCT FROM %s", (error, error)
+    )
+    return ok and error is None
 
 
-def serve(settings: Settings, poll: float = 300, retry: float = 1800) -> None:
-    """Schaut alle paar Minuten nach der Uhrzeit, statt lange zu schlafen: So holt ein aufgeklapptes
-    Notebook einen verpassten Abruf gleich nach."""
-    if missing := missing_settings(settings):
-        log.warning("notify_disabled", missing=missing, hint="siehe docs/benachrichtigungen.md")
+def handle_test(conn: psycopg.Connection, settings: Settings) -> None:
+    """Verschickt eine Testmail, wenn die Weboberfläche eine angefordert hat."""
+    row = conn.execute(
+        "SELECT now() - test_requested_at FROM notify_state "
+        "WHERE test_requested_at > coalesce(test_finished_at, '-infinity')"
+    ).fetchone()
+    if row is None:
+        return
+    error = None
+    if row[0] > TEST_MAX_AGE:
+        error = "Der Dienst lief nicht, als du die Testmail angefordert hast. Bitte versuche es noch einmal."
+    else:
+        try:
+            send_test(conn, settings)
+        except NotifyError as e:
+            error = str(e)
+    log.info("notify_test", error=error)
+    conn.execute("UPDATE notify_state SET test_finished_at = now(), test_error = %s", (error,))
+
+
+def serve(settings: Settings, poll: float = 300, retry: float = 1800, tick: float = 3) -> None:
+    """Dauerlauf: alle paar Minuten ein Durchgang, sofort bei geänderten Einstellungen oder einer Testmail."""
     while True:
         try:
             with psycopg.connect(settings.database_url, autocommit=True) as conn:
-                ok = cycle(conn, settings)
+                _loop(conn, settings, poll, retry, tick)
         except psycopg.Error as e:
             log.error("notify_database_failed", error=str(e))
-            ok = False
-        time.sleep(poll if ok else retry)
+        time.sleep(30)
+
+
+def _loop(conn: psycopg.Connection, settings: Settings, poll: float, retry: float, tick: float) -> None:
+    due, beat, seen = 0.0, 0.0, None
+    while True:
+        now = time.time()  # Uhrzeit statt Laufzeit: Ein aufgeklapptes Notebook holt Verpasstes gleich nach
+        if now >= beat:
+            conn.execute("UPDATE notify_state SET heartbeat_at = now()")
+            beat = now + 30
+        handle_test(conn, settings)
+        changed = conn.execute("SELECT max(updated_at) FROM notify_settings").fetchone()
+        if now >= due or changed != seen:
+            seen = changed
+            due = now + (poll if cycle(conn, settings) else retry)
+        time.sleep(tick)
 
 
 def problems(conn: psycopg.Connection, settings: Settings, now: datetime) -> list[str]:
@@ -239,36 +344,6 @@ def problems(conn: psycopg.Connection, settings: Settings, now: datetime) -> lis
     age = kev_age(conn, now)
     if age is None or age > timedelta(hours=3 * settings.kev_every_hours):
         found.append("KEV-Abruf überfällig")
-    if not missing_settings(settings) and not is_first_run(conn) and unhandled(conn, settings)[1]:
-        found.append("Neue Lücken gefunden, aber noch nicht per E-Mail gemeldet")
+    if (row := conn.execute("SELECT last_error FROM notify_state").fetchone()) and row[0]:
+        found.append(row[0])
     return found
-
-
-def send_test(conn: psycopg.Connection, settings: Settings) -> str:
-    """Testmail mit der jüngsten bekannten Lücke der eigenen Hersteller; gibt einen Hinweistext zurück."""
-    if missing := missing_settings(settings):
-        raise NotifyError(f"In der .env fehlt: {', '.join(missing)} (siehe docs/benachrichtigungen.md)")
-    wanted = [v.lower() for v in vendors(settings)]
-    row = conn.execute(
-        "SELECT cve_id FROM kev WHERE %s OR lower(vendor) = ANY(%s) ORDER BY date_added DESC, cve_id LIMIT 1",
-        (ALL_VENDORS in wanted, wanted),
-    ).fetchone()
-    body = f"Der Versand funktioniert. ThreatLake beobachtet: {', '.join(vendors(settings))}\n"
-    if row:
-        body += "\nSo sieht eine Meldung aus, hier mit der jüngsten bekannten Lücke:\n\n"
-        body += compose(details(conn, [row[0]]))[1]
-    try:
-        send(settings, "ThreatLake: Testmail", body)
-    except smtplib.SMTPAuthenticationError as e:
-        raise NotifyError(
-            "Der Mailserver lehnt die Anmeldung ab. SMTP_USER und SMTP_PASSWORD prüfen; "
-            "Gmail verlangt ein App-Passwort statt des normalen Passworts."
-        ) from e
-    except (OSError, smtplib.SMTPException) as e:
-        raise NotifyError(
-            f"Versand über {settings.smtp_host}:{settings.smtp_port} fehlgeschlagen: {e}"
-        ) from e
-    hint = f"Testmail an {settings.notify_email_to} gesendet"
-    if unknown := unknown_vendors(conn, settings):
-        hint += f"\nACHTUNG, im KEV-Katalog unbekannt (Schreibweise prüfen): {', '.join(unknown)}"
-    return hint

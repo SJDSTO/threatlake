@@ -121,7 +121,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 140px; }
 .field.grow { flex: 1; min-width: 220px; }
 .field label, .field-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
-input[type="text"], input[type="date"], input[type="search"], select {
+input[type="text"], input[type="date"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], select {
   height: 38px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: var(--bg); color: var(--text); font: inherit;
 }
@@ -309,6 +309,39 @@ tbody tr.clickable:hover td { background: var(--card-hover); }
 .endpoint-path { font: 13px var(--mono); color: var(--text); }
 .endpoint-desc { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 
+/* ---------- Benachrichtigungen ---------- */
+.card h2 .help { margin-left: 4px; }
+#nt-load:empty, #nt-result:empty, .nt-form .chips:empty { display: none; }
+.nt-form { display: flex; flex-direction: column; gap: 24px; }
+.nt-lead { color: var(--muted); margin-top: 6px; }
+.nt-command { display: inline-flex; align-items: center; gap: 14px; margin-top: 14px; padding: 10px 10px 10px 16px; border-radius: var(--radius-sm); background: var(--inset); border: 1px solid var(--border); font-size: 15px; }
+.nt-details { margin-top: 18px; }
+.nt-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.nt-details form { margin-top: 12px; }
+.nt-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.nt-status .hint { display: block; }
+.nt-status .dot { margin-right: 4px; }
+.switch { display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 44px; height: 24px; margin: 0; cursor: pointer; }
+.switch i { width: 44px; height: 24px; border-radius: 12px; background: var(--border-strong); position: relative; flex-shrink: 0; transition: background .15s; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.switch input:checked + i { background: var(--green); }
+.switch input:checked + i::after { transform: translateX(20px); }
+.switch input:focus-visible + i { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#nt-pick { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.chip.on { color: var(--cyan); border-color: rgba(56, 189, 248, .4); background: rgba(56, 189, 248, .1); }
+.nt-vendors { height: 268px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.nt-vendors label { display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer; }
+.nt-vendors label:hover { background: var(--card-hover); }
+.nt-vendors label span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nt-vendors input, .nt-form .check input { width: 16px; height: 16px; accent-color: var(--cyan); }
+.nt-fields { display: flex; flex-direction: column; gap: 14px; }
+.nt-fields .card-head { margin-bottom: 0; }
+.nt-port { min-width: 0; width: 96px; }
+.nt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.nt-delete { margin-left: auto; color: var(--red); }
+.note.ok { background: rgba(16, 185, 129, .07); border-color: rgba(16, 185, 129, .3); color: #a7f3d0; }
+
 /* ---------- Toast ---------- */
 .toast { position: fixed; bottom: 20px; right: 20px; z-index: 120; padding: 10px 16px; border-radius: var(--radius-sm); background: var(--card); border: 1px solid rgba(16, 185, 129, .4); font-size: 13px; font-weight: 500; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
 .toast[hidden] { display: none; }
@@ -328,6 +361,7 @@ tbody tr.clickable:hover td { background: var(--card-hover); }
   .topbar-crumb { display: none; }
 }
 @media (max-width: 560px) {
+  #topbar-title { display: none; }
   .grid-4, .steps { grid-template-columns: 1fr; }
   .hbar-row { grid-template-columns: 100px 1fr 56px; }
   .dl { grid-template-columns: 1fr; }

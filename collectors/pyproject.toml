@@ -16,6 +16,7 @@ dependencies = [
     "opensearch-py>=3.0",
     "pyiceberg[pyarrow,pyiceberg-core]>=0.10",
     "trino>=0.333",
+    "cryptography>=45",
 ]
 
 [project.scripts]

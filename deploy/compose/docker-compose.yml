@@ -203,12 +203,7 @@ services:
       DATABASE_URL: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/threatlake
       KEV_URL: ${KEV_URL:-}
       NVD_API_KEY: ${NVD_API_KEY:-}
-      NOTIFY_VENDORS: ${NOTIFY_VENDORS:-}
-      NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-}
-      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}   # entschlüsselt das Mail-Passwort aus der Datenbank
     healthcheck:
       test: ["CMD", "threatlake", "notify", "status"]
       interval: 10m

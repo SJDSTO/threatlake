@@ -11,8 +11,8 @@ BACKUP_UID ?= $(shell id -u)
 export BACKUP_DIR BACKUP_UID
 BACKUP  ?= latest
 
-.PHONY: help env up down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
-        backup backup-on backup-list backup-verify restore notify-on notify-test notify-vendors \
+.PHONY: help env up settings down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
+        backup backup-on backup-list backup-verify restore \
         k3d-up k3d-images helm-install k8s-run k3d-down vm-up vm-images ansible ansible-check vm-down infra-plan
 
 help:      ## Diese Hilfe
@@ -27,7 +27,11 @@ up:        ## Alle Dienste starten (PostgreSQL, Lake, Trino, OpenSearch, API) un
 	$(MAKE) init
 	$(COMPOSE) up -d --build api
 	@$(MAKE) backup-on || echo "WARNUNG: Automatische Sicherung läuft nicht (Ordner $(BACKUP_DIR) erreichbar?)"
-	@$(MAKE) notify-on
+	$(COMPOSE) up -d --build --no-deps notify
+	@echo "ThreatLake läuft: http://localhost:8080   Benachrichtigungen einrichten: make settings"
+
+settings:  ## Einstellungen im Browser öffnen (eine Stunde freigeschaltet)
+	@./scripts/open-settings.sh
 
 down:      ## Dienste stoppen (Daten bleiben erhalten)
 	$(COMPOSE) down
@@ -92,16 +96,6 @@ backup-verify: ## Prüfsummen einer Sicherung prüfen, z. B. make backup-verify 
 
 restore:   ## Datenstand zurückholen (Standard: neueste Sicherung), z. B. make restore BACKUP=2026-12-22T090000Z
 	./scripts/restore.sh $(BACKUP)
-
-# --- E-Mail bei neuen ausgenutzten Lücken, siehe docs/benachrichtigungen.md -----------------------
-notify-on: ## Dienst für Benachrichtigungen (neu) starten, auch nach Änderungen in der .env
-	$(COMPOSE) up -d --build --no-deps notify
-
-notify-test: ## Testmail senden und Schreibweise der Hersteller prüfen
-	@$(COMPOSE) run --rm --no-deps notify notify test
-
-notify-vendors: ## Hersteller im KEV-Katalog anzeigen (Schreibweise für NOTIFY_VENDORS)
-	@$(COMPOSE) run --rm --no-deps notify notify vendors
 
 # --- Kubernetes lokal (Phase 6): k3s in Docker mit k3d, siehe docs/kubernetes-lokal.md ----------
 K3D_CLUSTER ?= threatlake
