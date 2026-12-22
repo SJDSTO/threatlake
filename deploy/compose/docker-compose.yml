@@ -159,6 +159,38 @@ services:
       flyway:
         condition: service_completed_successfully
 
+  # Tägliche Sicherung von PostgreSQL, Iceberg-Katalog und Lake-Dateien auf den Rechner, siehe docs/backup.md
+  backup:
+    build:
+      context: ../..
+      dockerfile: collectors/Dockerfile
+      target: backup
+    image: threatlake-backup:local
+    init: true
+    command: ["backup", "serve"]
+    # Als der Benutzer, dem der Sicherungsordner gehört (setzt das Makefile)
+    user: "${BACKUP_UID:-10001}"
+    environment:
+      DATABASE_URL: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/threatlake
+      LAKE_CATALOG_URL: http://lakekeeper:8181/catalog
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-threatlake}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD}
+      BACKUP_DIR: /backups
+      BACKUP_ENV_FILE: /run/threatlake.env
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+    volumes:
+      - ${BACKUP_DIR:-${HOME}/ThreatLake-Backups}:/backups
+      - ../../.env:/run/threatlake.env:ro
+    healthcheck:
+      test: ["CMD", "threatlake", "backup", "status"]
+      interval: 10m
+      timeout: 30s
+      start_period: 1h
+      start_interval: 30s
+
 volumes:
   pgdata:
   seaweed:

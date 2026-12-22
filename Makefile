@@ -2,7 +2,17 @@
 COMPOSE = docker compose -f deploy/compose/docker-compose.yml --env-file .env
 TL      = cd collectors && uv run threatlake
 
+# Sicherungsordner: BACKUP_DIR aus der Umgebung oder der .env, sonst ~/ThreatLake-Backups
+BACKUP_DIR ?= $(shell sed -n 's/^BACKUP_DIR=//p' .env 2>/dev/null)
+ifeq ($(strip $(BACKUP_DIR)),)
+BACKUP_DIR := $(HOME)/ThreatLake-Backups
+endif
+BACKUP_UID ?= $(shell id -u)
+export BACKUP_DIR BACKUP_UID
+BACKUP  ?= latest
+
 .PHONY: help env up down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
+        backup backup-on backup-list backup-verify restore \
         k3d-up k3d-images helm-install k8s-run k3d-down vm-up vm-images ansible ansible-check vm-down infra-plan
 
 help:      ## Diese Hilfe
@@ -16,6 +26,7 @@ up:        ## Alle Dienste starten (PostgreSQL, Lake, Trino, OpenSearch, API) un
 	$(COMPOSE) run --rm flyway
 	$(MAKE) init
 	$(COMPOSE) up -d --build api
+	@$(MAKE) backup-on || echo "WARNUNG: Automatische Sicherung läuft nicht (Ordner $(BACKUP_DIR) erreichbar?)"
 
 down:      ## Dienste stoppen (Daten bleiben erhalten)
 	$(COMPOSE) down
@@ -62,6 +73,24 @@ trino:     ## Trino-CLI öffnen
 
 clean:     ## Dienste UND alle Daten löschen
 	$(COMPOSE) down -v
+
+# --- Sicherung, siehe docs/backup.md ------------------------------------------------------------
+backup-on: ## Dienst für die tägliche Sicherung starten (macht "make up" von selbst)
+	mkdir -p "$(BACKUP_DIR)" && chmod 700 "$(BACKUP_DIR)"
+	$(COMPOSE) up -d --build --no-deps backup
+
+backup:    ## Jetzt sichern: PostgreSQL, Iceberg-Katalog und Lake-Dateien
+	mkdir -p "$(BACKUP_DIR)" && chmod 700 "$(BACKUP_DIR)"
+	$(COMPOSE) run --rm --no-deps backup backup create
+
+backup-list: ## Vorhandene Sicherungen anzeigen
+	@$(COMPOSE) run --rm --no-deps backup backup list
+
+backup-verify: ## Prüfsummen einer Sicherung prüfen, z. B. make backup-verify BACKUP=2026-12-22T090000Z
+	$(COMPOSE) run --rm --no-deps backup backup verify $(BACKUP)
+
+restore:   ## Datenstand zurückholen (Standard: neueste Sicherung), z. B. make restore BACKUP=2026-12-22T090000Z
+	./scripts/restore.sh $(BACKUP)
 
 # --- Kubernetes lokal (Phase 6): k3s in Docker mit k3d, siehe docs/kubernetes-lokal.md ----------
 K3D_CLUSTER ?= threatlake

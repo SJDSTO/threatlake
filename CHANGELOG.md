@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen an ThreatLake. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- Tägliche Sicherung von PostgreSQL, Iceberg-Katalog und Lake-Dateien nach `~/ThreatLake-Backups`; bisher war
+  nur ein `pg_dump` ohne den Lake beschrieben. Neue Befehle: `make backup`, `backup-list`, `backup-verify` und
+  `restore`, Anleitung in `docs/backup.md`
+- CI spielt Datenverlust und Wiederherstellung mit dem echten Compose-Stack durch
+- `threatlake index --recreate` baut den Suchindex von Grund auf neu
+
 ## [1.0.1] – 2026-12-22
 
 Korrigiert Fehler, durch die Daten unbemerkt fehlten oder sich widersprachen.

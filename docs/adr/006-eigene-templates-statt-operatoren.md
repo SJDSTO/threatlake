@@ -22,5 +22,5 @@ Abhängigkeiten und keine CRDs.
 ## Konsequenzen
 + Jede Zeile ist lesbar und im Review prüfbar; NetworkPolicies und Sicherheitskontexte sind einheitlich
 + Läuft offline, ohne vorher installierte Operatoren, auch im CI-Runner
-- Kein automatisches Backup, kein Failover; das Runbook beschreibt `pg_dump`
+- Kein automatisches Backup im Cluster, kein Failover; das Runbook beschreibt `pg_dump`
 - Updates der Datendienste per Image-Tag in `values.yaml`, nicht über Operatoren

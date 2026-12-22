@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,3 +40,13 @@ class Settings(BaseSettings):
     # EPSS: CVEs, für die täglich Werte geholt werden (KEV + jüngere schwere CVEs)
     epss_recent_months: int = 12
     epss_min_cvss: float = 7.0
+
+    # Sicherung (siehe backup.py): die letzten sowie die neueste je Tag, Woche und Monat aufbewahren
+    backup_dir: Path = Path("/backups")
+    backup_env_file: Path | None = None
+    backup_every_hours: float = 24
+    backup_latest: int = 3
+    backup_daily: int = 7
+    backup_weekly: int = 4
+    backup_monthly: int = 12
+    lakekeeper_database: str = "lakekeeper"
