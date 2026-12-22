@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     epss_recent_months: int = 12
     epss_min_cvss: float = 7.0
 
+    # E-Mail bei neuen KEV-Einträgen (siehe notify.py). Hersteller und Postfach stehen in der Datenbank,
+    # das Mail-Passwort dort verschlüsselt mit einem Schlüssel aus ADMIN_API_KEY
+    kev_every_hours: float = 1
+    admin_api_key: str | None = None
+
     # Sicherung (siehe backup.py): die letzten sowie die neueste je Tag, Woche und Monat aufbewahren
     backup_dir: Path = Path("/backups")
     backup_env_file: Path | None = None

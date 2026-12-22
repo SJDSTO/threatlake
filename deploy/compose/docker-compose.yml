@@ -191,6 +191,26 @@ services:
       start_period: 1h
       start_interval: 30s
 
+  # Ruft KEV stündlich ab und meldet neue Lücken der eigenen Hersteller, siehe docs/benachrichtigungen.md
+  notify:
+    build:
+      context: ../..
+      dockerfile: collectors/Dockerfile
+    image: threatlake-collectors:local
+    init: true
+    command: ["notify", "serve"]
+    environment:
+      DATABASE_URL: postgresql://threatlake:${POSTGRES_PASSWORD}@postgres:5432/threatlake
+      KEV_URL: ${KEV_URL:-}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}   # entschlüsselt das Mail-Passwort aus der Datenbank
+    healthcheck:
+      test: ["CMD", "threatlake", "notify", "status"]
+      interval: 10m
+      timeout: 30s
+      start_period: 5m
+      start_interval: 30s
+
 volumes:
   pgdata:
   seaweed:

@@ -11,7 +11,7 @@ BACKUP_UID ?= $(shell id -u)
 export BACKUP_DIR BACKUP_UID
 BACKUP  ?= latest
 
-.PHONY: help env up down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
+.PHONY: help env up settings down ps logs init ingest nvd-full transform index maintain test test-py test-java lint trino clean \
         backup backup-on backup-list backup-verify restore \
         k3d-up k3d-images helm-install k8s-run k3d-down vm-up vm-images ansible ansible-check vm-down infra-plan
 
@@ -27,6 +27,11 @@ up:        ## Alle Dienste starten (PostgreSQL, Lake, Trino, OpenSearch, API) un
 	$(MAKE) init
 	$(COMPOSE) up -d --build api
 	@$(MAKE) backup-on || echo "WARNUNG: Automatische Sicherung läuft nicht (Ordner $(BACKUP_DIR) erreichbar?)"
+	$(COMPOSE) up -d --build --no-deps notify
+	@echo "ThreatLake läuft: http://localhost:8080   Benachrichtigungen einrichten: make settings"
+
+settings:  ## Einstellungen im Browser öffnen (eine Stunde freigeschaltet)
+	@./scripts/open-settings.sh
 
 down:      ## Dienste stoppen (Daten bleiben erhalten)
 	$(COMPOSE) down

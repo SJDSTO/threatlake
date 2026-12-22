@@ -23,10 +23,10 @@ fi
 compose up -d --wait postgres seaweedfs opensearch
 compose run --rm flyway                     # legt auf einem leeren System die Datenbankrollen an
 # Nichts darf schreiben oder die alten Datenbanken offen halten, während sie ausgetauscht werden
-compose stop backup api trino lakekeeper
+compose stop backup notify api trino lakekeeper
 if ! tl backup restore "$name" --yes; then
   echo "Starte die Dienste mit den bisherigen Daten wieder." >&2
-  compose up -d api trino lakekeeper backup
+  compose up -d api trino lakekeeper backup notify
   exit 1
 fi
 compose run --rm flyway                     # hebt eine ältere Sicherung auf das heutige Schema
@@ -34,5 +34,5 @@ compose up -d --wait lakekeeper trino
 tl backup check "$name"
 tl index --recreate
 compose up -d --wait api
-compose up -d --no-deps backup
+compose up -d --no-deps backup notify
 echo "Fertig: ThreatLake läuft mit dem Stand $name."

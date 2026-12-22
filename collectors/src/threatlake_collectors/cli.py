@@ -20,6 +20,8 @@ lake_app = typer.Typer(help="Data Lake (Iceberg, Lakekeeper, Trino)")
 app.add_typer(lake_app, name="lake")
 backup_app = typer.Typer(help="Sicherung von PostgreSQL, Iceberg-Katalog und Lake-Dateien")
 app.add_typer(backup_app, name="backup")
+notify_app = typer.Typer(help="E-Mail bei neuen ausgenutzten Lücken der eigenen Hersteller")
+app.add_typer(notify_app, name="notify")
 
 # Reihenfolge zählt: EPSS braucht die CVE- und KEV-Liste
 COLLECTORS = {
@@ -281,3 +283,23 @@ def backup_check(name: str = LATEST) -> None:
     if problems := check_restored(settings, name):
         raise _fail("\n".join(problems))
     typer.echo(f"Lake entspricht der Sicherung {name}")
+
+
+@notify_app.command("serve")
+def notify_serve() -> None:
+    """Dauerhaft laufen: KEV stündlich abrufen und Neues melden (Dienst "notify" in Docker Compose)."""
+    from .notify import serve
+
+    serve(Settings())
+
+
+@notify_app.command("status")
+def notify_status() -> None:
+    """Fehler, wenn Abruf oder Versand hängt (Healthcheck des Dienstes)."""
+    from .notify import problems
+
+    settings = Settings()
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        if found := problems(conn, settings, datetime.now(UTC)):
+            raise _fail("; ".join(found))
+    typer.echo("In Ordnung")

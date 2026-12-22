@@ -38,6 +38,10 @@
       <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 15l4-4 3 3 6-6"/></svg>Entwicklung &amp; Zeitreise</span>
       <span class="nav-tag">3</span>
     </button>
+    <div class="nav-label">Einstellungen</div>
+    <button class="nav-btn" data-tab="notify">
+      <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>Benachrichtigungen</span>
+    </button>
     <div class="nav-label">Verstehen</div>
     <button class="nav-btn" data-tab="how">
       <span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>So funktioniert's</span>
@@ -424,6 +428,7 @@
         <div class="card-head"><div><h2>Wichtige Befehle</h2><p>Im Terminal im Repo-Ordner ausführen</p></div></div>
         <dl class="dl">
           <dt><code>make up</code></dt><dd>Startet alle Dienste. Danach ist diese Seite unter <code>http://localhost:8080</code> erreichbar.</dd>
+          <dt><code>make settings</code></dt><dd>Öffnet die Seite „Benachrichtigungen“ und schaltet sie eine Stunde lang frei.</dd>
           <dt><code>make ingest</code></dt><dd>Holt die neuesten Daten und erzeugt einen neuen Datenstand im Lake.</dd>
           <dt><code>make nvd-full</code></dt><dd>Lädt einmalig alle CVEs der NVD (dauert mit API-Key etwa 15 Minuten).</dd>
           <dt><code>make down</code></dt><dd>Stoppt alles. Die Daten bleiben erhalten.</dd>
@@ -465,6 +470,91 @@
           <dt><span class="badge b-failed">503</span></dt><dd>Ein Dienst im Hintergrund (Lake oder Suche) läuft gerade nicht.</dd>
         </dl>
       </div>
+    </section>
+
+    <!-- ============ 8. BENACHRICHTIGUNGEN ============ -->
+    <section class="panel" id="tab-notify" data-title="Benachrichtigungen">
+      <div class="page-head">
+        <div>
+          <h1>Benachrichtigungen</h1>
+          <p>ThreatLake schickt dir eine E-Mail, sobald eine Lücke deiner Hersteller neu als aktiv ausgenutzt gilt. <button class="help" data-help="notify">?</button></p>
+        </div>
+        <button class="btn btn-sm" id="nt-lock" hidden>Seite sperren</button>
+      </div>
+
+      <div class="card" id="nt-locked">
+        <h2>Diese Seite ist geschützt <button class="help" data-help="access">?</button></h2>
+        <p class="nt-lead">Führe im Terminal im Repo-Ordner diesen Befehl aus. Er öffnet die Seite und schaltet sie eine Stunde lang frei:</p>
+        <div class="nt-command"><code>make settings</code> <button class="btn btn-sm" id="nt-copy" type="button">Kopieren</button></div>
+        <details class="nt-details">
+          <summary>Ohne Terminal: mit dem Admin-Schlüssel öffnen</summary>
+          <form class="toolbar" id="nt-key-form" autocomplete="off">
+            <div class="field grow">
+              <label for="nt-key">Wert von <code>ADMIN_API_KEY</code> aus der Datei <code>.env</code></label>
+              <input type="password" id="nt-key" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" type="submit">Öffnen</button>
+          </form>
+        </details>
+        <div id="nt-lock-error"></div>
+      </div>
+
+      <div id="nt-load"></div>
+
+      <form id="nt-form" class="nt-form" autocomplete="off" hidden>
+        <div class="card nt-status">
+          <label class="switch"><input type="checkbox" id="nt-enabled"><i></i><span><b id="nt-state">Aus</b><span class="hint" id="nt-state-sub"></span></span></label>
+          <div id="nt-service"></div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div><h2>1. Hersteller <button type="button" class="help" data-help="vendor">?</button></h2><p>Für welche Hersteller möchtest du E-Mails bekommen?</p></div>
+              <span class="hint nowrap" id="nt-count"></span>
+            </div>
+            <label class="check"><input type="checkbox" id="nt-all"> Alle Hersteller</label>
+            <div id="nt-pick">
+              <div class="chips" id="nt-chosen"></div>
+              <input type="search" id="nt-filter" placeholder="Hersteller suchen, z. B. Microsoft" aria-label="Hersteller suchen">
+              <div class="nt-vendors" id="nt-vendors"></div>
+            </div>
+          </div>
+
+          <div class="card nt-fields">
+            <div class="card-head"><div><h2>2. Postfach <button type="button" class="help" data-help="mailbox">?</button></h2><p>Über dieses Postfach verschickt ThreatLake die E-Mails.</p></div></div>
+            <div class="field">
+              <label for="nt-provider">Anbieter</label>
+              <select id="nt-provider"></select>
+            </div>
+            <div class="field">
+              <label for="nt-user">Deine E-Mail-Adresse</label>
+              <input type="email" id="nt-user" autocomplete="off" placeholder="name@gmail.com">
+            </div>
+            <div class="toolbar" id="nt-server" hidden>
+              <div class="field grow"><label for="nt-host">Mailserver (SMTP)</label><input type="text" id="nt-host" placeholder="smtp.example.com"></div>
+              <div class="field nt-port"><label for="nt-port">Port</label><input type="number" id="nt-port" min="1" max="65535" value="587"></div>
+            </div>
+            <div class="field">
+              <label for="nt-pass"><span id="nt-pass-label">App-Passwort</span> <button type="button" class="help" data-help="app-password">?</button></label>
+              <input type="password" id="nt-pass" autocomplete="new-password">
+              <span class="hint" id="nt-pass-hint"></span>
+            </div>
+            <div class="field">
+              <label for="nt-to">E-Mails gehen an</label>
+              <input type="email" id="nt-to" autocomplete="off">
+              <span class="hint">Leer lassen, wenn sie an dieselbe Adresse gehen sollen.</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="nt-result" role="status"></div>
+        <div class="nt-actions">
+          <button class="btn btn-primary" type="submit" id="nt-save">Speichern</button>
+          <button class="btn" type="button" id="nt-test">Speichern und Testmail senden</button>
+          <button class="btn nt-delete" type="button" id="nt-delete" hidden>Postfach löschen</button>
+        </div>
+      </form>
     </section>
 
   </main>

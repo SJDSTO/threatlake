@@ -1,5 +1,6 @@
 package de.threatlake.api.admin;
 
+import de.threatlake.api.config.SessionTokens;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -7,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,8 +23,17 @@ public class AdminController {
 
     private final JdbcClient jdbc;
 
-    public AdminController(JdbcClient jdbc) {
+    private final SessionTokens sessions;
+
+    public AdminController(JdbcClient jdbc, SessionTokens sessions) {
         this.jdbc = jdbc;
+        this.sessions = sessions;
+    }
+
+    @PostMapping("/session")
+    @Operation(summary = "Zugang für die Weboberfläche ausstellen, gültig eine Stunde (Header X-Session)")
+    public SessionTokens.Session session() {
+        return sessions.issue();
     }
 
     @GetMapping("/ingest-runs")

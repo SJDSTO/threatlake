@@ -215,5 +215,23 @@ window.HELP = {
     b: '<p>Eine Schnittstelle, über die Programme Daten abfragen: Man ruft eine Adresse wie <code>/api/v1/iocs/lookup?value=…</code> auf und bekommt die Antwort als <b>JSON</b>. Diese Seite macht genau das im Hintergrund.</p>'
   },
   swagger: { t: 'Swagger UI', cat: 'Technik', b: '<p>Eine automatisch erzeugte Seite, die alle API-Endpunkte auflistet und zum Ausprobieren anbietet. Praktisch für Entwickler, für den Alltag ist diese Oberfläche hier gedacht.</p>' },
-  'http-status': { t: 'HTTP-Statuscodes', cat: 'Technik', b: '<p>Jede API-Antwort hat eine Nummer: <b>2xx</b> = Erfolg, <b>4xx</b> = Fehler in der Anfrage, <b>5xx</b> = Fehler auf Serverseite.</p>' }
+  'http-status': { t: 'HTTP-Statuscodes', cat: 'Technik', b: '<p>Jede API-Antwort hat eine Nummer: <b>2xx</b> = Erfolg, <b>4xx</b> = Fehler in der Anfrage, <b>5xx</b> = Fehler auf Serverseite.</p>' },
+
+  /* ---------- Benachrichtigungen ---------- */
+  notify: {
+    t: 'Benachrichtigungen', cat: 'Bedienung',
+    b: '<p>ThreatLake ruft die KEV-Liste stündlich ab. Kommt eine Lücke bei einem deiner Hersteller dazu, bekommst du eine E-Mail. Mehrere neue Lücken stehen gesammelt in einer E-Mail, und jede kommt nur einmal.</p><p>Was beim Einschalten schon in der Liste steht, wird nicht gemeldet. Schläft dein Rechner, kommt die E-Mail, sobald ThreatLake wieder läuft.</p>'
+  },
+  access: {
+    t: 'Geschützte Seite', cat: 'Bedienung',
+    b: '<p>Hier geht es um dein Postfach, deshalb ist die Seite nicht einfach offen. <code>make settings</code> beweist, dass du Zugriff auf den Ordner von ThreatLake hast, und öffnet sie für eine Stunde in diesem Browser-Tab.</p><p>Dein Mail-Passwort wird verschlüsselt gespeichert und nie wieder angezeigt, auch hier nicht.</p>'
+  },
+  mailbox: {
+    t: 'Postfach', cat: 'Bedienung',
+    b: '<p>ThreatLake hat kein eigenes Postfach. Es meldet sich bei deinem an und schickt die E-Mail von dort, normalerweise an dich selbst. Die Verbindung ist immer verschlüsselt (TLS).</p>'
+  },
+  'app-password': {
+    t: 'App-Passwort', cat: 'Bedienung',
+    b: '<p>Ein zusätzliches Passwort nur für ein einzelnes Programm. Du legst es beim Anbieter an und kannst es dort jederzeit löschen, ohne dein normales Passwort zu ändern. Gmail und iCloud verlangen es.</p>'
+  }
 };

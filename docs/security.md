@@ -33,11 +33,13 @@ direkt von außen erreichbar.
 | Bedrohung | Beispiel | Maßnahme in ThreatLake | Wo |
 |---|---|---|---|
 | **S**poofing | Fremder ruft Admin-Endpunkte auf | Header `X-API-Key`, Vergleich in konstanter Zeit (`MessageDigest.isEqual`); alles außer `GET /api/v1/**`, Weboberfläche, Swagger und Health ist verboten (`denyAll`) | `api/.../config/ApiKeyFilter.java`, `SecurityConfig.java` |
+| **S**poofing | Fremde Webseite oder anderer Nutzer ändert die Benachrichtigungen | Zugang nur mit Admin-Schlüssel oder daraus ausgestellter Sitzung (HMAC, eine Stunde gültig, nicht verlängerbar); eigener Header statt Cookie, deshalb kein CSRF; Content Security Policy ohne fremde Skripte | `SessionTokens.java`, `ApiKeyFilter.java`, `SecurityConfig.java` |
 | **T**ampering | Manipuliertes Container-Image oder manipulierte Action | Images nur aus der eigenen Pipeline mit SBOM und Provenance; Trivy bricht bei kritischen Lücken ab; alle Actions auf Commit-SHA gepinnt; Dependabot | `.github/workflows/build.yml`, `ci.yml`, `.github/dependabot.yml` |
 | **T**ampering | Feed liefert kaputte oder bösartige Daten | Pydantic-Validierung jedes Datensatzes; Rohdaten unverändert in Bronze, damit sich alles nachvollziehen und neu berechnen lässt | `collectors/`, `lake/sql/` |
 | **R**epudiation | Unklar, wann welche Daten kamen | Tabelle `ingest_run` je Abruf (Quelle, Zeit, Anzahl, Fehler); Iceberg-Snapshots mit Time Travel; Git-Historie und Pflicht-Check `ci-ok` für jede Änderung | `V1__init.sql`, ADR-002 |
 | **I**nformation Disclosure | Datenbank aus dem Internet erreichbar | Compose bindet alle Ports nur an `127.0.0.1`; im Cluster NetworkPolicies mit „alles verboten“ als Grundregel; auf dem Server ufw mit nur SSH, HTTP und HTTPS | `deploy/compose/docker-compose.yml`, `templates/networkpolicies.yaml`, `infra/ansible/roles/hardening` |
 | **I**nformation Disclosure | Key landet im Repo | `.env` in `.gitignore`, Zufallswerte per `make env`, Gitleaks in jedem Pull Request | ADR-009, `ci.yml` |
+| **I**nformation Disclosure | Mail-Passwort gelangt aus der Datenbank oder an einen fremden Server | AES-256-GCM mit einem Schlüssel aus `ADMIN_API_KEY`, gebunden an Server und Adresse; API gibt es nie zurück; Rolle `tl_read` sieht die Tabelle nicht; Versand nur mit TLS | `PasswordCipher.java`, `notify.py`, `V5__notifications.sql` |
 | **D**enial of Service | Teure Suchanfragen in Schleife | Seitenlimits (`size` höchstens 200, `page` höchstens 10.000); Nutzer-Wildcards werden entfernt; Trino-Ergebnisse 10 Minuten im Cache; Ressourcenlimits je Pod | `CveController.java`, `SearchService.java`, `CacheConfig.java`, `values.yaml` |
 | **D**enial of Service | Quelle sperrt ThreatLake wegen zu vieler Anfragen | Rate-Limits der Quellen eingehalten, exponentielles Backoff bei 429/5xx | `collectors/.../http.py` |
 | **E**levation of Privilege | Ausbruch aus dem Container | Images laufen als Nutzer 10001; im Cluster `runAsNonRoot`, schreibgeschütztes Dateisystem, `allowPrivilegeEscalation: false`, alle Capabilities entzogen, Seccomp `RuntimeDefault` | `api/Dockerfile`, `collectors/Dockerfile`, `templates/_helpers.tpl` |
@@ -46,6 +48,7 @@ direkt von außen erreichbar.
 ## Sicherungen
 
 Jede Sicherung enthält eine Kopie der `.env`, weil der Katalog ohne seinen Schlüssel unlesbar ist. Der Ordner
+enthält damit auch alles, um ein gespeichertes Mail-Passwort zu entschlüsseln. Er
 ist nur für den eigenen Benutzer lesbar (`chmod 700`), aber nicht verschlüsselt; siehe [backup.md](backup.md).
 
 ## Umgang mit feindlichen Indikatoren

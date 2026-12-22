@@ -42,9 +42,13 @@
   async function api(path, params = {}) {
     const url = new URL(path, window.location.href);
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v); });
+    return request(url);
+  }
+
+  async function request(url, options = {}) {
     let res;
     try {
-      res = await fetch(url, { headers: { Accept: 'application/json' } });
+      res = await fetch(url, { ...options, headers: { Accept: 'application/json', ...options.headers } });
     } catch (e) {
       throw new ApiError(0, 'API nicht erreichbar', 'Läuft ThreatLake? Starte Docker Desktop und führe im Repo-Ordner „make up“ aus.');
     }
@@ -53,7 +57,7 @@
       try { body = await res.json(); } catch (e) { /* kein JSON */ }
       throw new ApiError(res.status, body.title || `Fehler ${res.status}`, body.detail || '');
     }
-    return res.json();
+    return res.status === 204 ? null : res.json();
   }
 
   function errorBox(err, colspan) {
@@ -185,7 +189,7 @@
   $$('.nav-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $$('[data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
   $('#menu-btn').addEventListener('click', () => document.body.classList.toggle('menu-open'));
-  window.addEventListener('hashchange', () => showTab(window.location.hash.slice(1) || 'overview'));
+  window.addEventListener('hashchange', () => { takeAccessFromUrl(); showTab(window.location.hash.slice(1) || 'overview'); });
   $('#reload-btn').addEventListener('click', () => {
     const active = $('.panel.active').id.replace('tab-', '');
     Object.keys(loaded).forEach((k) => delete loaded[k]);
@@ -721,13 +725,266 @@
     }));
   }
 
+  /* ---------------- 7. Benachrichtigungen ---------------- */
+  // Der Zugang liegt nur in diesem Tab (sessionStorage) und verfällt nach einer Stunde.
+  const ACCESS = 'threatlake-zugang';
+  const PROVIDERS = {
+    gmail: { name: 'Gmail', host: 'smtp.gmail.com', domains: ['gmail.com', 'googlemail.com'], app: true,
+      hint: 'Nicht dein normales Passwort. Lege bei Google ein <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">App-Passwort</a> an, dafür muss die Bestätigung in zwei Schritten aktiv sein.' },
+    icloud: { name: 'iCloud', host: 'smtp.mail.me.com', domains: ['icloud.com', 'me.com', 'mac.com'], app: true,
+      hint: 'Nicht dein normales Passwort. Lege unter <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> ein app-spezifisches Passwort an.' },
+    gmx: { name: 'GMX', host: 'mail.gmx.net', domains: ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch'],
+      hint: 'Schalte in den GMX-Einstellungen zuerst <a href="https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html" target="_blank" rel="noopener noreferrer">POP3 oder IMAP</a> frei. Mit Zwei-Faktor-Anmeldung brauchst du ein eigenes Passwort für Programme.' },
+    webde: { name: 'WEB.DE', host: 'smtp.web.de', domains: ['web.de'],
+      hint: 'Schalte in den WEB.DE-Einstellungen zuerst <a href="https://hilfe.web.de/pop-imap/pop3/serverdaten.html" target="_blank" rel="noopener noreferrer">POP3 oder IMAP</a> frei. Mit Zwei-Faktor-Anmeldung brauchst du ein eigenes Passwort für Programme.' },
+    other: { name: 'Anderer Anbieter', host: '', domains: [],
+      hint: 'Mailserver und Port findest du in der Hilfe deines Anbieters unter „SMTP“.' }
+  };
+  const nt = { chosen: new Set(), options: [], saved: null };
+
+  const access = () => { try { return sessionStorage.getItem(ACCESS); } catch (e) { return null; } };
+  function setAccess(token) {
+    try { if (token) sessionStorage.setItem(ACCESS, token); else sessionStorage.removeItem(ACCESS); } catch (e) { /* gesperrter Speicher */ }
+  }
+  // „make settings“ öffnet #notify?zugang=…; der Zugang verschwindet sofort aus der Adresszeile
+  function takeAccessFromUrl() {
+    const m = window.location.hash.match(/^#notify\?zugang=([\w.-]+)$/);
+    if (!m) return;
+    setAccess(m[1]);
+    delete loaded.notify;
+    history.replaceState(null, '', '#notify');
+  }
+
+  async function adminApi(method, path = '', body = undefined) {
+    try {
+      return await request(`api/v1/admin/notifications${path}`, {
+        method, body: body && JSON.stringify(body),
+        headers: { 'X-Session': access() || '', ...(body ? { 'Content-Type': 'application/json' } : {}) }
+      });
+    } catch (err) {
+      if (err.status === 403) lockNotify(access() ? 'Dein Zugang ist abgelaufen. Bitte öffne die Seite noch einmal.' : '');
+      throw err;
+    }
+  }
+
+  function lockNotify(message = '') {
+    setAccess(null);
+    $('#nt-pass').value = '';
+    $('#nt-form').hidden = true;
+    $('#nt-lock').hidden = true;
+    $('#nt-load').innerHTML = '';
+    $('#nt-locked').hidden = false;
+    $('#nt-lock-error').innerHTML = message ? `<div class="note" style="margin-top:14px"><span>⚠︎</span><span>${esc(message)}</span></div>` : '';
+  }
+
+  async function loadNotify() {
+    if (!access()) { lockNotify(); return; }
+    $('#nt-locked').hidden = true;
+    $('#nt-form').hidden = true;
+    $('#nt-load').innerHTML = `<div class="card">${loadingBox}</div>`;
+    try {
+      showNotify(await adminApi('GET'));
+    } catch (err) {
+      if (err.status !== 403) $('#nt-load').innerHTML = errorBox(err);
+    }
+  }
+
+  function showNotify(data) {
+    const s = data.settings;
+    nt.saved = s;
+    nt.options = data.availableVendors;
+    nt.chosen = new Set(s ? s.vendors : []);
+    $('#nt-load').innerHTML = '';
+    $('#nt-locked').hidden = true;
+    $('#nt-result').innerHTML = '';
+    $('#nt-form').hidden = false;
+    $('#nt-lock').hidden = false;
+    $('#nt-delete').hidden = !s;
+    $('#nt-enabled').checked = s ? s.enabled : true;
+    $('#nt-all').checked = !!s?.allVendors;
+    $('#nt-user').value = s?.smtpUser || '';
+    $('#nt-to').value = s && s.emailTo !== s.smtpUser ? s.emailTo : '';
+    $('#nt-pass').value = '';
+    $('#nt-host').value = s?.smtpHost || '';
+    $('#nt-port').value = s?.smtpPort || 587;
+    $('#nt-provider').value = s
+      ? Object.keys(PROVIDERS).find((k) => PROVIDERS[k].host === s.smtpHost && s.smtpPort === 587) || 'other'
+      : 'gmail';
+    renderProvider();
+    renderVendors();
+    renderNotifyStatus(data.status);
+  }
+
+  function renderNotifyStatus(status) {
+    const on = $('#nt-enabled').checked;
+    const active = nt.saved?.enabled && on;
+    $('#nt-state').textContent = active ? 'Eingeschaltet' : on ? 'Noch nicht gespeichert' : 'Ausgeschaltet';
+    $('#nt-state-sub').textContent = active
+      ? (status?.lastMailAt ? `Letzte Meldung: ${dateTime(status.lastMailAt)}` : 'Bisher gab es keine neue Lücke bei deinen Herstellern.')
+      : on ? 'Fülle die beiden Felder unten aus und klick auf „Speichern“.' : 'Du bekommst keine E-Mails.';
+    if (!status) return;
+    $('#nt-service').innerHTML = !status.serviceRunning
+      ? '<div class="note"><span>⚠︎</span><span>Der Mail-Dienst läuft gerade nicht. Starte ihn im Terminal mit <code>make up</code>.</span></div>'
+      : status.lastError && nt.saved?.enabled
+        ? `<div class="error-box"><strong>Letzter Versuch fehlgeschlagen</strong>${esc(status.lastError)}</div>`
+        : '<span class="hint"><span class="dot c-green"></span> Mail-Dienst läuft</span>';
+  }
+  $('#nt-enabled').addEventListener('change', () => renderNotifyStatus());
+
+  /* Hersteller */
+  function renderVendors() {
+    const all = $('#nt-all').checked;
+    const known = new Set(nt.options.map((v) => v.name));
+    const chosen = [...nt.chosen].sort((a, b) => a.localeCompare(b, 'de'));
+    $('#nt-pick').hidden = all;
+    $('#nt-count').textContent = all ? 'alle' : `${num(chosen.length)} ausgewählt`;
+    $('#nt-chosen').innerHTML = chosen.map((v) => `<button type="button" class="chip on" data-remove="${esc(v)}" title="Entfernen" aria-label="${esc(v)} entfernen">${esc(v)}${known.has(v) ? '' : ' (nicht im Katalog)'} ×</button>`).join('');
+    const f = $('#nt-filter').value.trim().toLowerCase();
+    const rows = nt.options.filter((v) => v.name.toLowerCase().includes(f));
+    if (!f) rows.sort((a, b) => b.kev - a.kev);  // ohne Suche die häufigsten zuerst
+    $('#nt-vendors').innerHTML = rows.map((v) => `<label><input type="checkbox" value="${esc(v.name)}" ${nt.chosen.has(v.name) ? 'checked' : ''}><span>${esc(v.name)}</span><span class="hint" title="Einträge im KEV-Katalog">${num(v.kev)}</span></label>`).join('')
+      || `<div class="empty">${nt.options.length ? 'Kein Hersteller gefunden. Im Katalog stehen nur Hersteller, von denen schon einmal eine Lücke ausgenutzt wurde.' : 'Die Liste wird gerade geladen. Klick in einer Minute auf „Neu laden“.'}</div>`;
+  }
+  $('#nt-all').addEventListener('change', renderVendors);
+  $('#nt-filter').addEventListener('input', renderVendors);
+  $('#nt-filter').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  $('#nt-vendors').addEventListener('change', (e) => {
+    if (e.target.checked) nt.chosen.add(e.target.value); else nt.chosen.delete(e.target.value);
+    const top = $('#nt-vendors').scrollTop;
+    const value = e.target.value;
+    renderVendors();
+    $('#nt-vendors').scrollTop = top;
+    $$('#nt-vendors input').find((i) => i.value === value)?.focus({ preventScroll: true });
+  });
+  $('#nt-chosen').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remove]');
+    if (b) { nt.chosen.delete(b.dataset.remove); renderVendors(); }
+  });
+
+  /* Postfach */
+  $('#nt-provider').innerHTML = Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+  const mailServer = () => {
+    const p = PROVIDERS[$('#nt-provider').value];
+    return p.host ? { host: p.host, port: 587 } : { host: $('#nt-host').value.trim(), port: Number($('#nt-port').value) };
+  };
+  function renderProvider() {
+    const key = $('#nt-provider').value;
+    const p = PROVIDERS[key];
+    const server = mailServer();
+    const keep = nt.saved?.passwordSet && nt.saved.smtpHost === server.host.toLowerCase()
+      && nt.saved.smtpPort === server.port && nt.saved.smtpUser === $('#nt-user').value.trim();
+    $('#nt-server').hidden = key !== 'other';
+    $('#nt-pass-label').textContent = p.app ? 'App-Passwort' : 'Passwort';
+    $('#nt-pass').placeholder = keep ? '•••••••• (gespeichert)' : '';
+    $('#nt-pass-hint').innerHTML = keep ? 'Leer lassen, um das gespeicherte Passwort zu behalten.' : p.hint;
+  }
+  $('#nt-provider').addEventListener('change', renderProvider);
+  ['#nt-host', '#nt-port'].forEach((s) => $(s).addEventListener('input', renderProvider));
+  $('#nt-user').addEventListener('input', (e) => {
+    const domain = e.target.value.trim().toLowerCase().split('@')[1];
+    const match = domain && Object.keys(PROVIDERS).find((k) => PROVIDERS[k].domains.includes(domain));
+    if (match) $('#nt-provider').value = match;
+    renderProvider();
+  });
+
+  /* Speichern, testen, löschen */
+  const ntResult = (kind, title, text = '') => {
+    $('#nt-result').innerHTML = kind === 'error'
+      ? `<div class="error-box"><strong>${esc(title)}</strong>${esc(text)}</div>`
+      : `<div class="note ${kind}"><span>${kind === 'ok' ? '✓' : '<span class="spinner" style="margin:0"></span>'}</span><span>${esc(title)}</span></div>`;
+  };
+  const ntBusy = (busy) => ['#nt-save', '#nt-test', '#nt-delete'].forEach((s) => { $(s).disabled = busy; });
+
+  async function saveNotify() {
+    const server = mailServer();
+    const data = await adminApi('PUT', '', {
+      enabled: $('#nt-enabled').checked, allVendors: $('#nt-all').checked, vendors: [...nt.chosen],
+      smtpUser: $('#nt-user').value.trim(), emailTo: $('#nt-to').value.trim(),
+      smtpHost: server.host, smtpPort: server.port, smtpPassword: $('#nt-pass').value
+    });
+    showNotify(data);
+    return data;
+  }
+
+  async function ntAction(run) {
+    ntBusy(true);
+    $('#nt-result').innerHTML = '';
+    try {
+      await run();
+    } catch (err) {
+      if (err.status !== 403) ntResult('error', err.status === 400 ? 'Bitte prüfen' : err.title, err.message);
+    } finally {
+      ntBusy(false);
+    }
+  }
+
+  $('#nt-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    ntAction(async () => {
+      const { settings } = await saveNotify();
+      ntResult('ok', settings.enabled
+        ? 'Gespeichert. Ab jetzt bekommst du eine E-Mail, wenn eine neue Lücke dazukommt.'
+        : 'Gespeichert. Benachrichtigungen sind ausgeschaltet.');
+    });
+  });
+  $('#nt-test').addEventListener('click', () => ntAction(async () => {
+    await saveNotify();
+    const { testRequestedAt } = await adminApi('POST', '/test');
+    ntResult('info', 'Testmail wird verschickt …');
+    for (let i = 0; i < 45; i += 1) {
+      await new Promise((r) => { setTimeout(r, 2000); });
+      const st = await adminApi('GET', '/status');
+      if (st.testFinishedAt && new Date(st.testFinishedAt) >= new Date(testRequestedAt)) {
+        if (st.testError) ntResult('error', 'Die Testmail ging nicht raus', st.testError);
+        else ntResult('ok', `Testmail an ${nt.saved.emailTo} verschickt. Schau auch im Spam-Ordner nach.`);
+        return;
+      }
+    }
+    ntResult('error', 'Keine Rückmeldung vom Mail-Dienst', 'Läuft er? Starte ihn im Terminal mit „make up“ und versuche es noch einmal.');
+  }));
+  let deleteArmed = 0;
+  $('#nt-delete').addEventListener('click', () => {
+    if (Date.now() > deleteArmed) {  // zweiter Klick bestätigt
+      deleteArmed = Date.now() + 5000;
+      $('#nt-delete').textContent = 'Wirklich löschen?';
+      setTimeout(() => { $('#nt-delete').textContent = 'Postfach löschen'; }, 5000);
+      return;
+    }
+    deleteArmed = 0;
+    ntAction(async () => {
+      await adminApi('DELETE');
+      showNotify(await adminApi('GET'));
+      ntResult('ok', 'Postfach, Passwort und Auswahl sind gelöscht.');
+    });
+  });
+
+  /* Zugang */
+  $('#nt-lock').addEventListener('click', () => { lockNotify(); toast('Seite gesperrt'); });
+  $('#nt-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText('make settings'); toast('Befehl kopiert'); } catch (e) { toast('make settings'); }
+  });
+  $('#nt-key-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = $('#nt-key').value.trim();
+    $('#nt-key').value = '';
+    try {
+      const { token } = await request('api/v1/admin/session', { method: 'POST', headers: { 'X-API-Key': key } });
+      setAccess(token);
+      loadNotify();
+    } catch (err) {
+      lockNotify(err.status === 403 ? 'Dieser Schlüssel stimmt nicht.' : err.message || err.title);
+    }
+  });
+
   /* ---------------- Start ---------------- */
   const loaders = {
     overview: loadOverview,
     trend: () => { loadTrend(); loadSnapshots(); },
     glossary: () => renderGlossary($('#gloss-filter').value),
-    api: renderApi
+    api: renderApi,
+    notify: loadNotify
   };
+  takeAccessFromUrl();
 
   decorateHelp();
   setCveMode('exploited');

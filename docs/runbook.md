@@ -61,5 +61,7 @@ kubectl -n threatlake patch secret threatlake-secrets --type merge \
 kubectl -n threatlake rollout restart deployment/threatlake-api
 ```
 
+Danach das Mail-Passwort unter „Benachrichtigungen“ neu eintragen: Es ist mit diesem Schlüssel verschlüsselt.
+
 Datenbank- und Speicherpasswörter nicht auf diese Weise ändern: PostgreSQL, SeaweedFS und OpenSearch haben
 sie beim ersten Start übernommen.
