@@ -108,3 +108,26 @@ def test_silver_rates_cves_like_postgres_and_repairs_old_rows(lake, settings):
     )
     ingest(T0 + timedelta(hours=1))
     assert silver() == expected
+
+
+def test_silver_keeps_one_row_per_cve_with_its_latest_state(lake, settings):
+    settings.trino_url = lake.url
+    at = T0 + timedelta(days=1)
+    old = cve(2001, {"cvssMetricV31": [metric("Primary", 5.0, "MEDIUM")]})
+    new = cve(2001, {"cvssMetricV31": [metric("Primary", 8.1, "HIGH")]})
+    twice = cve(2002, {"cvssMetricV31": [metric("Primary", 7.5, "HIGH")]})
+    # 2001 kommt in zwei Läufen vor, 2002 doppelt mit demselben Zeitstempel
+    for raw, stamp in [(new, at + timedelta(hours=1)), (old, at), (twice, at), (twice, at)]:
+        lake(
+            "INSERT INTO lake.bronze.raw_records "
+            "VALUES (CAST(? AS timestamp(6) with time zone), 'nvd', ?, ?)",
+            (stamp.strftime("%Y-%m-%d %H:%M:%S.%f UTC"), raw["id"], json.dumps(raw)),
+        )
+    run_transforms(settings, default_sql_dir())
+    run_transforms(settings, default_sql_dir())
+
+    rows = lake(
+        "SELECT cve_id, cvss_score FROM lake.silver.cve "
+        "WHERE cve_id IN ('CVE-2026-2001', 'CVE-2026-2002') ORDER BY cve_id"
+    )
+    assert [tuple(row) for row in rows] == [("CVE-2026-2001", 8.1), ("CVE-2026-2002", 7.5)]
