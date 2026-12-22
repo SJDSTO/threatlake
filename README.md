@@ -88,6 +88,9 @@ Die Collector laufen auch als Container: `docker compose -f deploy/compose/docke
 `make up` richtet auch eine tägliche Sicherung nach `~/ThreatLake-Backups` ein, `make restore` holt sie zurück
 (siehe [docs/backup.md](docs/backup.md)).
 
+Auf Wunsch meldet ThreatLake per E-Mail, wenn eine Lücke deiner Hersteller neu als ausgenutzt gilt
+(siehe [docs/benachrichtigungen.md](docs/benachrichtigungen.md)).
+
 Bei Problemen hilft das [Runbook](docs/runbook.md).
 
 ## Beispiele
@@ -170,6 +173,7 @@ make vm-up && make vm-images && make ansible
 | Multipass-VM mit Ansible, später eigener Server | [docs/server-lokal.md](docs/server-lokal.md) |
 | Workflows, GHCR, Releases | [docs/ci-cd.md](docs/ci-cd.md) |
 | Sicherung und Wiederherstellung | [docs/backup.md](docs/backup.md) |
+| E-Mail-Benachrichtigungen | [docs/benachrichtigungen.md](docs/benachrichtigungen.md) |
 | Betrieb und Fehlersuche | [docs/runbook.md](docs/runbook.md) |
 
 Jeder Push auf `main` baut geprüfte Multi-Arch-Images (`ghcr.io/sjdsto/threatlake-api` und

@@ -6,6 +6,9 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 ## [Unveröffentlicht]
 
 ### Neu
+- E-Mail bei neuen aktiv ausgenutzten Lücken der eigenen Hersteller. Der neue Compose-Dienst `notify` ruft
+  den KEV-Katalog dafür stündlich ab. Neue Befehle: `make notify-on`, `notify-test` und `notify-vendors`,
+  Einrichtung in `docs/benachrichtigungen.md`; bringt die Migration `V5` mit
 - Tägliche Sicherung von PostgreSQL, Iceberg-Katalog und Lake-Dateien nach `~/ThreatLake-Backups`; bisher war
   nur ein `pg_dump` ohne den Lake beschrieben. Neue Befehle: `make backup`, `backup-list`, `backup-verify` und
   `restore`, Anleitung in `docs/backup.md`

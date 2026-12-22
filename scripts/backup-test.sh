@@ -17,7 +17,7 @@ expect() {  # expect <Beschreibung> <erwartet> <tatsächlich>
 }
 
 make up
-compose stop backup                         # die Probe sichert zu festen Zeitpunkten selbst
+compose stop backup notify                  # die Probe sichert und sammelt zu festen Zeitpunkten selbst
 tl run kev && tl lake transform
 pg "INSERT INTO cve (cve_id, published, last_modified, description) SELECT cve_id, now(), now(), 'Test' FROM kev"
 make backup

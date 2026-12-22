@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     epss_recent_months: int = 12
     epss_min_cvss: float = 7.0
 
+    # E-Mail bei neuen KEV-Einträgen (siehe notify.py); Hersteller durch Komma getrennt, * = alle
+    notify_vendors: str = ""
+    notify_email_to: str | None = None
+    kev_every_hours: float = 1
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+
     # Sicherung (siehe backup.py): die letzten sowie die neueste je Tag, Woche und Monat aufbewahren
     backup_dir: Path = Path("/backups")
     backup_env_file: Path | None = None
