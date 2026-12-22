@@ -20,6 +20,7 @@ class Collector(ABC):
     """
 
     source: str
+    partial = False  # True: holt bewusst nur einen Ausschnitt, zählt nicht als Aufsetzpunkt
 
     def __init__(self, settings: Settings, conn: psycopg.Connection | None, bronze: Any = None):
         self.settings = settings
@@ -66,8 +67,8 @@ class Collector(ABC):
         assert self.conn is not None  # noqa: S101
         with self.conn.transaction(), self.conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO ingest_run (source, status) VALUES (%s, 'running') RETURNING id",
-                (self.source,),
+                "INSERT INTO ingest_run (source, status, partial) VALUES (%s, 'running', %s) RETURNING id",
+                (self.source, self.partial),
             )
             row = cur.fetchone()
             assert row is not None  # noqa: S101

@@ -27,6 +27,7 @@ check() {  # check <Pfad> <erwarteter Status> <Beschreibung>
 check /                    200 "Weboberfläche"
 check /assets/app.js       200 "Statische Dateien"
 check "/api/v1/cves?size=1" 200 "API liest aus PostgreSQL"
+check /api/v1/overview     200 "Kennzahlen und Statusanzeige der Oberfläche"
 check /v3/api-docs         200 "OpenAPI-Beschreibung"
 check /actuator/health     404 "Actuator ist von außen nicht erreichbar"
 check /api/v1/admin/ingest-runs 403 "Admin-Endpunkt nur mit API-Key"

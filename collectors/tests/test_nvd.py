@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 import respx
 
 from threatlake_collectors.nvd import NVD_URL, NvdCollector, parse_cve
@@ -75,3 +76,16 @@ def test_api_key_raises_rate_limit(settings):
     collector = NvdCollector(settings, conn=None)
     assert collector.limiter.max_calls == 45
     assert collector.client.headers["apiKey"] == "abc"
+
+
+@respx.mock
+def test_empty_page_before_the_end_is_an_error(settings):
+    page = load("nvd_page.json")
+    respx.get(NVD_URL).mock(
+        side_effect=[
+            httpx.Response(200, json={**page, "totalResults": 5000}),
+            httpx.Response(200, json={"totalResults": 5000, "vulnerabilities": []}),
+        ]
+    )
+    with pytest.raises(RuntimeError, match="leere Seite nach 7 von 5000"):
+        list(NvdCollector(settings, conn=None).fetch())

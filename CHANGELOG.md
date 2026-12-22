@@ -3,6 +3,28 @@
 Alle nennenswerten Änderungen an ThreatLake. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.1] – 2026-12-22
+
+Korrigiert Fehler, durch die Daten unbemerkt fehlten oder sich widersprachen.
+
+### Update von 1.0.0
+1. `make up` ausführen (bzw. `make k3d-images helm-install`), damit die Migration `V4` läuft.
+2. Einmal `make nvd-full` und danach `make ingest`: Das ergänzt fehlende CVEs im Lake und gleicht die
+   Schweregrade an. Verpasste KEV-Einträge und EPSS-Werte holt der Suchindex dabei von selbst nach.
+
+### Behoben
+- Suchindex: neue KEV-Einträge und EPSS-Werte wurden oft nie übertragen, weil ihr Fachdatum als Marke galt
+- Lake: Lief die Transformation während eines großen NVD-Laufs, fehlten danach CVEs in Silver
+- Lake: Silver und PostgreSQL wählen jetzt dieselbe CVSS-Bewertung („Primary“ zuerst)
+- API: `asOf` mit dem heutigen Tag liefert den aktuellen Stand statt 503; spätere Zeitpunkte ergeben 400
+- NVD: Eine leere Seite vor dem Ende lässt den Lauf scheitern, statt eine Lücke als Erfolg zu verbuchen
+- NVD: `--since` brach mit einem Fehler ab; Läufe, die eine Lücke offen lassen, zählen nicht als Aufsetzpunkt
+- ThreatFox: Nach einer Pause holt der nächste Lauf bis zu 7 Tage nach, statt nur einen
+- Weboberfläche: Die Statusanzeige funktioniert auch hinter dem Ingress auf Kubernetes
+
+### Tests
+- Silver-SQL läuft in den Tests gegen ein echtes Trino, der Indexer gegen eine echte PostgreSQL
+
 ## [1.0.0] – 2026-12-21
 
 Erstes stabiles Release. ThreatLake läuft vollständig lokal mit Docker Compose oder als Helm-Chart auf k3s.
@@ -31,4 +53,5 @@ Erstes stabiles Release. ThreatLake läuft vollständig lokal mit Docker Compose
 - README mit Schnellstart, Beispielen und Entscheidungen; Sicherheitskonzept mit STRIDE-Bedrohungsmodell
   (`docs/security.md`), `SECURITY.md` und ADR-008 bis ADR-010
 
+[1.0.1]: https://github.com/SJDSTO/threatlake/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SJDSTO/threatlake/releases/tag/v1.0.0

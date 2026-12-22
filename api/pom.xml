@@ -12,7 +12,7 @@
 
     <groupId>de.threatlake</groupId>
     <artifactId>api</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>threatlake-api</name>
     <description>ThreatLake REST-API: CVEs, KEV, EPSS und Indikatoren aus PostgreSQL, OpenSearch und Trino</description>
 

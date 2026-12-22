@@ -22,33 +22,42 @@ USING (
             from_iso8601_timestamp(json_extract_scalar(payload, '$.published') || 'Z') AS published,
             from_iso8601_timestamp(json_extract_scalar(payload, '$.lastModified') || 'Z') AS last_modified,
             json_extract_scalar(payload, '$.vulnStatus') AS vuln_status,
-            CAST(coalesce(
-                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.baseScore'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.baseScore'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.baseScore')) AS double) AS cvss_score,
-            coalesce(
-                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.baseSeverity'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.baseSeverity'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.baseSeverity')) AS cvss_severity,
-            coalesce(
-                json_extract_scalar(payload, '$.metrics.cvssMetricV40[0].cvssData.vectorString'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV31[0].cvssData.vectorString'),
-                json_extract_scalar(payload, '$.metrics.cvssMetricV30[0].cvssData.vectorString')) AS cvss_vector,
+            CAST(json_extract_scalar(metric, '$.cvssData.baseScore') AS double) AS cvss_score,
+            json_extract_scalar(metric, '$.cvssData.baseSeverity') AS cvss_severity,
+            json_extract_scalar(metric, '$.cvssData.vectorString') AS cvss_vector,
             element_at(filter(
                 CAST(json_extract(payload, '$.descriptions') AS array(row(lang varchar, value varchar))),
                 d -> d.lang = 'en'), 1).value AS description,
             ingested_at,
             row_number() OVER (PARTITION BY json_extract_scalar(payload, '$.id')
                                ORDER BY ingested_at DESC) AS rn
-        FROM lake.bronze.raw_records
-        WHERE source = 'nvd'
-          AND ingested_at > (SELECT coalesce(max(ingested_at), TIMESTAMP '1970-01-01 00:00:00 UTC')
-                             FROM lake.silver.cve)
+        FROM (
+            SELECT payload, ingested_at,
+                -- Dieselbe Regel wie _best_metric() in nvd.py: CVSS 4.0 vor 3.1 vor 3.0,
+                -- je Version zuerst die Bewertung vom Typ "Primary", sonst die erste
+                coalesce(
+                    element_at(filter(CAST(json_extract(payload, '$.metrics.cvssMetricV40') AS array(json)),
+                                      m -> json_extract_scalar(m, '$.type') = 'Primary'), 1),
+                    element_at(CAST(json_extract(payload, '$.metrics.cvssMetricV40') AS array(json)), 1),
+                    element_at(filter(CAST(json_extract(payload, '$.metrics.cvssMetricV31') AS array(json)),
+                                      m -> json_extract_scalar(m, '$.type') = 'Primary'), 1),
+                    element_at(CAST(json_extract(payload, '$.metrics.cvssMetricV31') AS array(json)), 1),
+                    element_at(filter(CAST(json_extract(payload, '$.metrics.cvssMetricV30') AS array(json)),
+                                      m -> json_extract_scalar(m, '$.type') = 'Primary'), 1),
+                    element_at(CAST(json_extract(payload, '$.metrics.cvssMetricV30') AS array(json)), 1)) AS metric
+            FROM lake.bronze.raw_records
+            WHERE source = 'nvd'
+              AND ingested_at > (SELECT coalesce(max(ingested_at), TIMESTAMP '1970-01-01 00:00:00 UTC')
+                                 FROM lake.silver.cve)
+        )
     )
     WHERE rn = 1
 ) AS s
 ON t.cve_id = s.cve_id
-WHEN MATCHED AND s.last_modified > t.last_modified THEN UPDATE SET
+WHEN MATCHED AND (s.last_modified > t.last_modified
+                  OR (s.last_modified = t.last_modified
+                      AND (s.cvss_score IS DISTINCT FROM t.cvss_score
+                           OR s.cvss_severity IS DISTINCT FROM t.cvss_severity))) THEN UPDATE SET
     last_modified = s.last_modified, vuln_status = s.vuln_status, cvss_score = s.cvss_score,
     cvss_severity = s.cvss_severity, cvss_vector = s.cvss_vector, description = s.description,
     ingested_at = s.ingested_at
